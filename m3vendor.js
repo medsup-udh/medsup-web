@@ -265,6 +265,14 @@
       var due = el('input', null, '', { type: 'date', min: M3.todayYmd() }), note = el('input', null, '', { type: 'text', maxlength: '1000' });
       var label = function (it) { return (it.code ? it.code + ' · ' : '') + it.name; }, byLabel = {}; items.forEach(function (it) { byLabel[label(it)] = it; });
       var item = el('input', null, '', { type: 'text', list: 'dl-v-item', maxlength: '300', placeholder: 'ถ้ามีในรายการวัสดุ เลือกเพื่อผูกรหัส (ไม่บังคับ)' });
+      // เลือกแบบให้อัตโนมัติ: มีแบบตรงรหัสวัสดุ = ใช้แบบนั้น · ไม่มี = แบบประเมินทั่วไป (พัสดุเปลี่ยนเองได้)
+      var general = templates.filter(function (t) { return t.name === 'แบบประเมินทั่วไป'; })[0];
+      function autoTpl() {
+        var it = byLabel[item.value.trim()], hit = it && it.code ? templates.filter(function (t) { return t.item_code === it.code; })[0] : null;
+        if (!tpl.value || tpl.value === autoId) { autoId = hit ? hit.id : (general ? general.id : ''); tpl.value = autoId; }
+      }
+      var autoId = '';
+      item.addEventListener('change', autoTpl); tpl.addEventListener('change', function () { autoId = ''; }); autoTpl();
       var picker = X.m3eval.unitPicker(depts, sets, [], false, function () { return q.item_name; });
       var send = el('button', 'สร้างรอบประเมินและส่งให้หน่วยงาน', '', { type: 'button' });
       add(f, el('legend', 'ส่งให้หน่วยงานทดลองใช้'), el('div', 'วัสดุ: ' + q.item_name + ' · ' + q.brand_model + ' · ผู้ขาย ' + q.company, 'muted'),
