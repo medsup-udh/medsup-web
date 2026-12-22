@@ -161,7 +161,27 @@
   var KINDS = [['spec', 'คุณลักษณะเฉพาะ', true], ['quote', 'ใบเสนอราคา', false], ['catalog', 'แค็ตตาล็อก', false], ['other', 'เอกสารอื่น', false]];
   var dirty = false;
   window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
-  function draftKey(reqId) { return 'medsup.vdraft:' + (me ? me.email : '') + ':' + (reqId || 'new'); }
+  // ร่างคำขอใหม่แยกรายแท็บ: เปิด 2 แท็บยื่นคนละรายการพร้อมกันต้องไม่ทับกัน และไม่ใช้รหัสคำขอ (request_id) ร่วมกัน
+  // รีเฟรชแท็บเดิม = กู้ร่างเดิม · แท็บใหม่ = กู้ร่างที่ค้างจากแท็บที่ปิดไปแล้ว (ไม่มีการแก้เกิน 10 นาที) ถ้ามี
+  var TAB = (function () { try { var t = sessionStorage.getItem('medsup.vtab'); if (!t) { t = Math.random().toString(36).slice(2, 10); sessionStorage.setItem('medsup.vtab', t); } return t; } catch (e) { return 'x'; } })();
+  function draftKey(reqId) {
+    var base = 'medsup.vdraft:' + (me ? me.email : '') + ':' + (reqId || 'new');
+    if (reqId) return base;
+    var mine = base + ':' + TAB;
+    try {
+      if (!localStorage.getItem(mine)) {
+        var best = null;
+        Object.keys(localStorage).forEach(function (k) {
+          if (k !== mine && (k === base || k.indexOf(base + ':') === 0)) {
+            var d = JSON.parse(localStorage.getItem(k) || 'null');
+            if (d && (Date.now() - (d.at || 0)) > 600000 && (!best || (d.at || 0) > best.at)) best = { k: k, at: d.at || 0, d: d };
+          }
+        });
+        if (best) { localStorage.setItem(mine, JSON.stringify(best.d)); localStorage.removeItem(best.k); }
+      }
+    } catch (e) { /* ข้าม */ }
+    return mine;
+  }
   function readDraft(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
   function writeDraft(k, d) { try { localStorage.setItem(k, JSON.stringify(d)); return true; } catch (e) { return false; } }
   function dropDraft(k) { try { localStorage.removeItem(k); } catch (e) { /* ข้าม */ } }
@@ -186,11 +206,13 @@
       iso_has: cur ? base.iso_has : null, iso_text: cur ? base.iso_text || '' : '', iso_why: cur ? base.iso_why || '' : '', samples: cur ? base.samples : '', advice: cur ? base.advice || '' : '' };
     var reqToken = saved && saved.rid ? saved.rid : rid();
     // ไฟล์: ของคำขอเดิม (ส่งกลับให้แก้) + ไฟล์ที่อัปโหลดรอไว้ (ยังไม่ผูกกับคำขอ)
-    var files = (cur ? cur.files : []).concat(h.staged_files || []);
+    // ไฟล์ที่อัปโหลดรอไว้: ถ้ามีร่างของแท็บนี้ ใช้เฉพาะไฟล์ที่แท็บนี้อัปโหลด (กันไฟล์ของอีกแท็บติดมาด้วย)
+    var mineIds = saved && saved.fids ? saved.fids : null;
+    var files = (cur ? cur.files : []).concat((h.staged_files || []).filter(function (x) { return !mineIds || mineIds.indexOf(x.id) >= 0; }));
     var savedAt = el('p', saved ? 'กู้ร่างที่บันทึกไว้แล้ว กรอกต่อได้ทันที' : 'ระบบบันทึกร่างอัตโนมัติระหว่างกรอก หากเน็ตหลุดหรือออกจากหน้านี้ กลับมากรอกต่อได้', 'v-saved', { role: 'status' });
     function persist() {
       dirty = true;
-      var ok = writeDraft(key, { v: v, rid: reqToken });
+      var ok = writeDraft(key, { v: v, rid: reqToken, at: Date.now(), fids: files.map(function (x) { return x.id; }) });
       savedAt.textContent = ok ? 'บันทึกร่างอัตโนมัติแล้ว ' + new Date().toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) + ' น.' : 'เครื่องนี้บันทึกร่างไม่ได้ กรุณากรอกให้เสร็จก่อนปิดหน้า';
     }
     var f = el('form', null, 'card', { novalidate: 'novalidate' });
@@ -242,7 +264,7 @@
             guard(rm, function () {
               return call('vendor.file.remove', { file_id: x.id }, rid()).then(function (r) {
                 if (!r.ok) { toast(errText(r), true); return; }
-                files = files.filter(function (y) { return y.id !== x.id; }); draw();
+                files = files.filter(function (y) { return y.id !== x.id; }); persist(); draw();
               });
             });
           });
@@ -260,7 +282,7 @@
             pick.disabled = false; pick.value = ''; st.remove();
             if (!r.ok) { toast(file.name + ': ' + errText(r), true); return; }
             if (!files.some(function (y) { return y.id === r.data.file.id; })) files.push(r.data.file);
-            dirty = true; draw();
+            persist(); draw();
           });
         };
         rd.onerror = function () { pick.disabled = false; st.remove(); toast('อ่านไฟล์ไม่สำเร็จ', true); };

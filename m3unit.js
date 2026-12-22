@@ -6,7 +6,7 @@
   'use strict';
   var el = X.el, add = X.add, clear = X.clear, callApi = X.callApi, guard = X.guard, toast = X.toast, reportFail = X.reportFail, A = X.app;
   if (!A) return;
-  Object.assign(X.FIELD_MSG, { wrong: 'ไม่ถูกต้อง', locked: 'ใส่รหัสผิดหลายครั้ง ระบบล็อก 15 นาที หรือแจ้งผู้ดูแลระบบตั้งรหัสใหม่', too_short: 'อย่างน้อย 8 ตัวอักษร',
+  Object.assign(X.FIELD_MSG, { wrong: 'ไม่ถูกต้อง', locked: 'ใส่รหัสผิดหลายครั้ง กรุณารอ 1 นาทีแล้วลองใหม่ หรือแจ้งงานพัสดุตั้งรหัสใหม่', too_short: 'อย่างน้อย 8 ตัวอักษร',
     need_letter_digit: 'ต้องมีทั้งตัวอักษรและตัวเลข', contains_username: 'ห้ามมีชื่อผู้ใช้อยู่ในรหัส', same_as_old: 'ต้องไม่ซ้ำรหัสเดิม' });
   Object.assign(X.FIELD_LABEL, { password: 'รหัสผ่าน', old_password: 'รหัสผ่านเดิม', new_password: 'รหัสผ่านใหม่' });
   ['unit.password.change'].forEach(function (a) { X.WRITE_ACTIONS.push(a); });
@@ -106,7 +106,7 @@
             if (!window.confirm('ตั้งรหัสชั่วคราวใหม่ให้ ' + a.username + '? รหัสเดิมใช้ไม่ได้ทันที (ทุกเครื่องในหน่วยงานต้องเข้าใหม่ด้วยรหัสใหม่)')) return;
             guard(rs, function () { return callApi('unit.account.reset', { username: a.username }).then(function (r) { if (!r.ok) { reportFail(r); return; } showSecret(Object.assign({ department_name: a.department_name }, r.data)); return load(); }); });
           });
-          var stt = a.locked ? 'ล็อกอยู่' : a.must_change ? 'รอเปลี่ยนรหัส' : 'ใช้งาน';
+          var stt = a.locked ? 'พักชั่วคราว' : a.must_change ? 'รอเปลี่ยนรหัส' : 'ใช้งาน';
           var tr = el('tr'); [a.username, a.department_name, stt, a.last_login_at ? X.fmtDate(a.last_login_at) : '-'].forEach(function (v, i) { var td = el('td', v); td.setAttribute('data-label', H[i]); tr.appendChild(td); });
           tr.appendChild(add(el('td'), rs)); tb.appendChild(tr);
         });
@@ -156,7 +156,7 @@
     xl.addEventListener('click', function () {
       X.m3.exportXlsx('บัญชีหน่วยงาน-' + stamp() + '.xlsx', [{ name: 'บัญชีหน่วยงาน', widths: [12, 60, 16, 20],
         rows: [['ชื่อผู้ใช้', 'หน่วยงาน', 'สถานะ', 'เข้าล่าสุด']].concat(accounts.map(function (a) {
-          return [a.username, a.department_name, a.locked ? 'ล็อกอยู่' : a.must_change ? 'รอเปลี่ยนรหัส' : 'ใช้งาน', a.last_login_at ? X.fmtDate(a.last_login_at) : '-']; })) }]);
+          return [a.username, a.department_name, a.locked ? 'พักชั่วคราว' : a.must_change ? 'รอเปลี่ยนรหัส' : 'ใช้งาน', a.last_login_at ? X.fmtDate(a.last_login_at) : '-']; })) }]);
     });
     mk.addEventListener('click', function () {
       if (!dep.value) { dep.focus(); return; }

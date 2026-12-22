@@ -202,8 +202,12 @@
       startSession(r.data);
     });
   }
+  /* จำการเข้าระบบไว้ในแท็บนี้ (sessionStorage): กด F5 ไม่ต้องเข้าใหม่ · ปิดแท็บ/ออกจากระบบ = หาย · ไม่แชร์ข้ามแท็บ */
+  var SESS_KEY = 'medsup.sess';
+  function sessSave() { try { sessionStorage.setItem(SESS_KEY, JSON.stringify({ session: session, profile: me })); } catch (e) { /* ข้าม */ } }
+  function sessDrop() { try { sessionStorage.removeItem(SESS_KEY); } catch (e) { /* ข้าม */ } }
   function startSession(data) {
-    session = data.session; me = data.profile; forgetJoinCode();
+    session = data.session; me = data.profile; forgetJoinCode(); sessSave();
     $('login-result').textContent = '';
     if ($('login-area').querySelector('form.joinform')) { clear($('login-area')); window.MedsupInitGoogle(); }   // ออกจากระบบแล้วต้องเห็นปุ่ม Google ไม่ใช่ฟอร์มเดิม
     enterApp();
@@ -264,7 +268,7 @@
     } catch (e) { /* ไม่มีที่เก็บก็ไม่มีอะไรให้ลบ */ }
   }
   function signedOut(msg) {
-    clearDrafts();
+    clearDrafts(); sessDrop();
     session = null; me = null; rolesAvailable = []; viewToken++;
     Object.keys(masterCache).forEach(function (k) { delete masterCache[k]; });
     ['who', 'logout', 'nav', 'view'].forEach(function (id) { $(id).classList.add('hidden'); });
@@ -284,7 +288,8 @@
   function enterApp() {
     $('login-view').classList.add('hidden');
     var who = clear($('who'));
-    add(who, add(el('a', null, 'who-link', { href: '#/me', title: 'แก้ข้อมูลของฉัน' }), el('b', me.full_name), me.position ? el('span', ' · ' + me.position) : null), el('br'), el('span', me.email));
+    add(who, add(el('a', null, 'who-link', { href: '#/me', title: 'แก้ข้อมูลของฉัน' }), el('b', me.full_name), me.position ? el('span', ' · ' + me.position) : null), el('br'), el('span', me.email),
+        /@unit\.medsup\.local$/.test(me.email || '') ? add(el('span', ' · '), el('a', 'เปลี่ยนรหัสผ่าน', '', { href: '#/unitpw' })) : null);
     ['who', 'logout', 'nav', 'view'].forEach(function (id) { $(id).classList.remove('hidden'); });
     buildNav();
     if (!location.hash) location.hash = '#/';
@@ -924,7 +929,8 @@
         v.item_name = it && it.name === rep.item_name ? itemLabel(it) : (rep.item_name || '');
         v.vendor_text = rep.vendor_text || ''; v.problem_type = rep.problem_type || '';
       } else {
-        v.reporter_name = me.full_name || ''; v.reporter_position = me.position || '';
+        // บัญชีหน่วยงาน (ใช้ร่วมกัน) ไม่เติมชื่อบัญชี ให้ผู้รายงานพิมพ์ชื่อตัวเอง
+        if (!/@unit\.medsup\.local$/.test(me.email || '')) { v.reporter_name = me.full_name || ''; v.reporter_position = me.position || ''; }
         v.department_id = me.department_id && deptName[me.department_id] ? deptName[me.department_id] : '';
       }
       return v;
@@ -2380,4 +2386,15 @@
       });
     });
   }
+  // เปิดหน้าใหม่ (F5) ในแท็บเดิม: ใช้การเข้าระบบเดิม ถ้ายังไม่หมดอายุ
+  (function restoreSession() {
+    var saved = null; try { saved = JSON.parse(sessionStorage.getItem(SESS_KEY) || 'null'); } catch (e) { saved = null; }
+    if (!saved || !saved.session || !saved.profile) return;
+    session = saved.session; me = saved.profile;
+    callApi('auth.whoami').then(function (r) {
+      if (!r.ok && r.code !== 'NETWORK' && r.code !== 'BUSY') { if (session) signedOut(r.code === 'UNAUTHENTICATED' ? 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง' : ''); return; }
+      if (!r.ok) { enterApp(); return; }   // เน็ตสะดุด: ใช้ข้อมูลเดิมไปก่อน
+      me = r.data; sessSave(); enterApp();
+    });
+  })();
 })();
