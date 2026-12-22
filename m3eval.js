@@ -12,12 +12,14 @@
 
   function pct(x) { return typeof x === 'number' ? x.toFixed(2) : '-'; }
   function C() { return A.consts(); }
-  function lstore(k, v) {
+  // ร่างใบประเมินเก็บแยกรายแท็บ (sessionStorage) — บัญชีหน่วยงานใช้ร่วมกันหลายคน/หลายแท็บ ห้ามดึงร่างของคนอื่น
+  function sstore(k, v) {
     try {
-      if (v === undefined) return JSON.parse(localStorage.getItem('medsup.' + k) || 'null');
-      if (v === null) localStorage.removeItem('medsup.' + k); else localStorage.setItem('medsup.' + k, JSON.stringify(v));
+      if (v === undefined) return JSON.parse(sessionStorage.getItem(k) || 'null');
+      if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, JSON.stringify(v));
     } catch (e) { return null; }
   }
+  try { Object.keys(localStorage).forEach(function (k) { if (/^medsup\.m2form:/.test(k)) localStorage.removeItem(k); }); } catch (e) { /* ล้างร่างแบบเดิมที่ค้างในเครื่อง */ }
   function sameName(a, b) { return String(a || '').replace(/\s+/g, '').toLowerCase() === String(b || '').replace(/\s+/g, '').toLowerCase(); }
   function groupOf(name) { var m = /^(.*?)\s*\(/.exec(name || ''); return m && m[1] ? m[1].trim() : 'หน่วยงานอื่น'; }
   function replacePage(path, render) { X.pages.forEach(function (p) { if (p.path === path) p.render = render; }); }
@@ -118,12 +120,12 @@
   }
 
   function scoreForm(g) {
-    var S = C().M2_SCALE, me = X.me(), key = 'm2form:' + g.assignment_id, saved = lstore(key) || {};
+    var S = C().M2_SCALE, me = X.me(), key = 'm2form:' + (me.user_id || me.email) + ':' + g.assignment_id, saved = sstore(key) || {};
     var form = el('form', null, 'card scoreform', { novalidate: 'novalidate', autocomplete: 'off' }), picks = saved.picks || {}, errs = [];
     var summary = el('p', null, 'score-line', { 'aria-live': 'polite' });
     add(form, el('h2', 'ใบประเมินท่านที่ ' + (g.evaluators.length + 1)));
     if (g.on_behalf) form.appendChild(el('div', 'คุณกำลังบันทึกแทนหน่วยงาน ' + g.department_name + ' กรอกชื่อผู้ประเมินตามใบที่ได้รับ', 'notice'));
-    function persist() { lstore(key, { picks: picks, suggestion: sug.value, name: nm.value, pos: ps.value }); }
+    function persist() { sstore(key, { picks: picks, suggestion: sug.value, name: nm.value, pos: ps.value }); }
     function current() {
       var vals = g.criteria.map(function (q, i) { return picks[i] === 'na' ? null : (typeof picks[i] === 'number' ? picks[i] : undefined); });
       var nums = vals.filter(function (v) { return typeof v === 'number'; }), sum = nums.reduce(function (a, b) { return a + b; }, 0);
@@ -170,11 +172,11 @@
       guard(send, function () {
         return callApi('m2.response.submit', payload, { requestId: rid }).then(function (r) {
           if (!r.ok) {
-            if (r.code === 'DUPLICATE') { toast('หน่วยงานนี้ครบ 3 ท่านแล้ว (มีเครื่องอื่นส่งก่อน)', true); lstore(key, null); A.route(); return; }
+            if (r.code === 'DUPLICATE') { toast('หน่วยงานนี้ครบ 3 ท่านแล้ว (มีเครื่องอื่นส่งก่อน)', true); sstore(key, null); A.route(); return; }
             if (r.fields && r.fields.evaluator_name === 'duplicate') { nmErr.textContent = 'ชื่อนี้ประเมินรายการนี้แล้ว'; nm.focus(); }
             reportFail(r); return;
           }
-          lstore(key, null);
+          sstore(key, null);
           toast('ส่งผลประเมินแล้ว (' + r.data.evaluated + '/' + r.data.max_evaluators + ' ท่าน)'); A.route();
         });
       });
