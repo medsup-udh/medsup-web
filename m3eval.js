@@ -73,6 +73,7 @@
           el('dt', 'กำหนดส่ง'), add(el('dd'), document.createTextNode(A.thaiDate(g.due_date) + ' '), g.can_submit && g.due_date && g.due_date < g.today ? el('span', 'เลยกำหนด', 'chip bad') : null));
       add(head, kv, add(el('div', null, 'actions'), el('a', '← ประเมินวัสดุ', '', { href: '#/eval' })));
       view.appendChild(head);
+      if (g.vendor_files) view.appendChild(vendorDocs(g));
 
       var who = add(el('div', null, 'card'), el('h2', 'ผู้ประเมินของหน่วยงาน (' + g.evaluators.length + '/' + max + ' ท่าน)'));
       if (g.evaluators.length) {
@@ -92,6 +93,42 @@
       }
       view.appendChild(scoreForm(g));
     });
+  }
+
+  /* ---------- เอกสารจากผู้ขาย (เซิร์ฟเวอร์ส่งมาเฉพาะชนิดที่ผู้ประเมินเปิดได้) ---------- */
+  var VKIND = { spec: 'คุณลักษณะเฉพาะ', catalog: 'แค็ตตาล็อก', iso: 'ใบรับรองความปลอดภัย' };
+  function sizeText(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.ceil(n / 1024) + ' KB'; }
+  function vendorDocs(g) {
+    var c = add(el('div', null, 'card evaldocs'), el('h2', 'เอกสารจากผู้ขาย (' + g.vendor_files.length + ')'));
+    if (!g.vendor_files.length) { c.appendChild(el('div', 'ไม่มีเอกสาร', 'muted')); return c; }
+    g.vendor_files.forEach(function (f) {
+      var b = el('button', 'เปิดเอกสาร', 'secondary small', { type: 'button', 'aria-label': 'เปิดเอกสาร ' + (VKIND[f.kind] || '') + ' ' + f.original_filename }), blob = null;
+      b.addEventListener('click', function () {
+        // เบราว์เซอร์ที่แสดง PDF เองไม่ได้ (มือถือ Android) → บันทึกลงเครื่องแทน · แท็บต้องเปิดทันทีที่กด ไม่เช่นนั้นถูกบล็อก
+        var inline = /^image\//.test(f.file_type) || navigator.pdfViewerEnabled !== false;
+        var win = inline ? window.open('', '_blank') : null;
+        if (win) { try { win.opener = null; win.document.title = f.original_filename; win.document.body.textContent = 'กำลังเปิดเอกสาร...'; } catch (e) { /* แสดงข้อความรอไม่ได้ ไม่กระทบการเปิด */ } }
+        guard(b, function () {
+          var got = blob ? Promise.resolve(blob) : callApi('m2.vendor_file.download', { assignment_id: g.assignment_id, file_id: f.id }, { timeout: 180000 }).then(function (r) {
+            if (!r.ok) { reportFail(r); return null; }
+            var bin = atob(r.data.data_base64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+            return (blob = new Blob([u], { type: r.data.file_type }));   // เปิดซ้ำในหน้าเดิมไม่ต้องโหลดใหม่
+          });
+          return got.then(function (bl) {
+            if (!bl) { if (win) win.close(); return; }
+            var url = URL.createObjectURL(bl);
+            if (win && !win.closed) win.location.replace(url);
+            else {
+              var a = el('a', null, '', { href: url, download: f.original_filename }); document.body.appendChild(a); a.click(); a.remove();
+              toast('บันทึกเอกสารลงเครื่องแล้ว');
+            }
+            setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+          }).catch(function (e) { if (win) win.close(); throw e; });
+        });
+      });
+      c.appendChild(add(el('div', null, 'evaldoc'), add(el('div', null, 'evaldoc-name'), el('b', VKIND[f.kind] || 'เอกสาร'), el('div', f.original_filename + ' · ' + sizeText(f.file_size), 'muted')), b));
+    });
+    return c;
   }
 
   function responseCard(g, x) {

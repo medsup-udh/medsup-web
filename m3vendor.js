@@ -208,6 +208,7 @@
         });
         fc.appendChild(add(el('div', null, 'v-file ok'), add(el('span'), el('b', (KIND[f.kind] || f.kind) + ': '), document.createTextNode(f.original_filename + ' (' + Math.ceil(f.file_size / 1024) + ' KB)')), b));
       });
+      if (files.length) fc.appendChild(el('div', 'ผู้ประเมินเปิดได้เฉพาะคุณลักษณะเฉพาะ แค็ตตาล็อก และใบรับรอง ISO', 'muted'));
       view.appendChild(fc);
 
       if (q.m2_document_id || s) {

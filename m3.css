@@ -25,3 +25,8 @@ ol.steps li { margin:2px 0; line-height:1.6; }
 .unitlogin { margin-top:18px; padding-top:14px; border-top:1px solid var(--line); }
 .unitlogin h3 { margin:0 0 2px; font-size:17px; }
 code.secret { font-size:20px; letter-spacing:1px; padding:2px 8px; background:var(--card); border:1px dashed var(--line); border-radius:8px; user-select:all; }
+/* เอกสารจากผู้ขายในใบประเมิน */
+.evaldoc { display:flex; gap:12px; align-items:center; justify-content:space-between; padding:10px 0; border-top:1px solid var(--line); }
+h2 + .evaldoc { border-top:0; }
+.evaldoc-name { min-width:0; overflow-wrap:anywhere; }
+.evaldoc button { flex:none; white-space:nowrap; }
