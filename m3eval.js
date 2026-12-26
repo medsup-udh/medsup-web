@@ -345,7 +345,7 @@
   /* ---------- สร้าง/แก้รอบประเมิน ---------- */
   function pageRoundEdit(view, args, alive) {
     var docId = args[0] && args[0] !== 'new' ? decodeURIComponent(args[0]) : null;
-    X.pageTitle(view, docId ? 'แก้ไขรอบประเมิน' : 'สร้างรอบประเมิน', 'ส่งให้หน่วยงานประเมินได้ไม่จำกัด หน่วยงานละ 3 ท่าน');
+    X.pageTitle(view, docId ? 'แก้ไขรอบประเมิน' : 'สร้างรอบประเมิน', 'ส่งให้หน่วยงานประเมินได้ไม่จำกัด ทั้งจำนวนหน่วยงานและผู้ประเมิน');
     var box = X.loading(view);
     var loads = [callApi('m2.template.list'), A.loadMaster('departments'), A.loadMaster('items'), A.loadMaster('vendors'), callApi('m2x.unitset.list', {})];
     if (docId) loads.push(callApi('documents.get', { id: docId }));
