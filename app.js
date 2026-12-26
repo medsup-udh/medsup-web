@@ -69,7 +69,7 @@
                     not_restricted: 'ไม่อยู่ในรายการที่ถูกจำกัด — เลือกจากรายการ' };
   function fieldText(code) { return FIELD_MSG[code] || 'ไม่ถูกต้อง'; }
   var FIELD_LABEL = { department_id: 'หน่วยงาน', phone: 'เบอร์โทรศัพท์', item_id: 'วัสดุ', item_name: 'วัสดุที่พบปัญหา', vendor_id: 'บริษัท', vendor_text: 'บริษัท/ยี่ห้อ',
-                      problem_type: 'ประเภทปัญหา', problem_1: 'ปัญหาที่พบ ๓.๑', problem_2: '๓.๒', problem_other: '๓.๓ อื่นๆ', suggestion: 'ข้อเสนอแนะ',
+                      problem_type: 'ประเภทปัญหา', problem_1: 'ปัญหาที่พบ 3.1', problem_2: '3.2', problem_other: '3.3 อื่นๆ', suggestion: 'ข้อเสนอแนะ',
                       reporter_name: 'ชื่อผู้รายงาน', reporter_position: 'ตำแหน่งผู้รายงาน', head_name: 'ชื่อหัวหน้าหน่วยงาน', head_position: 'ตำแหน่งหัวหน้าหน่วยงาน',
                       problem_found_date: 'วันที่พบปัญหา', lot_no: 'เลข Lot', expiry_date: 'วันหมดอายุ', review_result: 'ผลการตรวจสอบ', reply_to_unit: 'ผลแจ้งกลับหน่วยงาน',
                       report: 'ข้อมูลรายงาน', comment: 'เหตุผล', note: 'บันทึก',
@@ -321,7 +321,7 @@
               me: function () { return me; }, fmtDate: fmtDate, pageTitle: pageTitle, formDownload: formDownload, loading: loading, badge: badge, statusLabel: statusLabel, actionLabel: actionLabel,
               STATUS_LABEL: STATUS_LABEL, ACTION_LABEL: ACTION_LABEL, FIELD_MSG: FIELD_MSG, FIELD_LABEL: FIELD_LABEL, WRITE_ACTIONS: WRITE_ACTIONS,
               pages: PAGES, detail: {}, label: function (k) { return k; } };
-  EXT.app = { thaiDate: thaiDate, thaiDigits: thaiDigits, n2: n2, newRequestId: newRequestId, route: function () { return route(); }, askComment: askComment,
+  EXT.app = { thaiDate: thaiDate, thaiDigits: thaiDigits, digitsIn: digitsIn, n2: n2, newRequestId: newRequestId, route: function () { return route(); }, askComment: askComment,
               loadMaster: loadMaster, dataList: dataList, docTable: docTable, errLine: errLine, todayYmd: todayYmd, fieldText: fieldText,
               startSession: function (d) { return startSession(d); },
               consts: function () { return { M2_SCALE: M2_SCALE, M2_REASON: M2_REASON, POSITIONS: POSITIONS }; } };
@@ -392,7 +392,14 @@
 
   function pageDashboard(view, args, alive) {
     var top = pageTitle(view, 'หน้าหลัก', 'สวัสดี ' + me.full_name);
-    if (hasRole('USER') || hasRole('OFFICER')) add(top, add(el('div', null, 'actions'), el('a', '+ แจ้งปัญหาวัสดุ', 'btn', { href: '#/report' })));
+    if (hasRole('USER') || hasRole('OFFICER')) {
+      var acts = add(el('div', null, 'actions home-acts'), el('a', '+ แจ้งปัญหาวัสดุ', 'btn', { href: '#/report' }));
+      // ทางลัดของหน่วยงาน: เฉพาะหน้าที่เปิดได้จริง (หน้าขอซื้อมาจาก m56.js)
+      if (hasRole('USER')) [['plan', 'ขอซื้อในแผน'], ['oop', 'ขอซื้อนอกแผน'], ['restrict', 'เบิกวัสดุควบคุม']].forEach(function (x) {
+        if (PAGES.some(function (p) { return p.path === x[0] && allowed(p); })) add(acts, el('a', x[1], 'btn', { href: '#/' + x[0] }));
+      });
+      add(top, acts);
+    }
     // งานประเมินของหน่วยงานที่ยังไม่ส่ง — แสดงเฉพาะเมื่อมี (ไม่มี = ไม่รก)
     var evalSlot = el('div'); view.appendChild(evalSlot);
     if (me.department_id && (hasRole('USER') || hasRole('OFFICER'))) callApi('m2.tasks').then(function (r) {
@@ -603,10 +610,12 @@
       var t = el('table', null, 'stack'), tr = el('tr'), ah = ['ชื่อไฟล์', 'ขนาด', 'แนบเมื่อ', ''];
       ah.forEach(function (h) { tr.appendChild(el('th', h)); });
       add(t, add(el('thead'), tr)); var tb = el('tbody');
+      var photos = [];
       data.attachments.forEach(function (a) {
         var row = el('tr'), act = el('td');
         var dl = el('button', 'ดาวน์โหลด', 'secondary small', { type: 'button' }); dl.addEventListener('click', function () { guard(dl, function () { return downloadAttachment(a); }); });
         add(act, dl);
+        if (d.module === 'M1' && isPhoto(a.original_filename)) photos.push(a);
         if (data.can_attach && me && (d.requester_id === me.user_id || a.uploaded_by === me.user_id)) { var rm = el('button', 'ลบ', 'danger small', { type: 'button' }); rm.style.marginLeft = '6px'; rm.addEventListener('click', function () { removeAttachment(rm, a, refresh); }); act.appendChild(rm); }
         else if (hasRole('OFFICER')) {   // ไฟล์หลุดข้อมูลผู้ป่วยหลังส่งแล้ว — พัสดุซ่อนได้ (ต้องมีเหตุผล)
           var hd = el('button', 'ซ่อน', 'danger small', { type: 'button', title: 'ซ่อนไฟล์ที่มีข้อมูลผู้ป่วย' }); hd.style.marginLeft = '6px';
@@ -623,7 +632,9 @@
         add(row, el('td', a.original_filename), el('td', fmtBytes(a.file_size)), el('td', fmtDate(a.uploaded_at)), act);
         [].forEach.call(row.children, function (td, i) { if (ah[i]) td.setAttribute('data-label', ah[i]); }); tb.appendChild(row);
       });
-      add(t, tb); add(att, add(el('div', null, 'scroll'), t));
+      add(t, tb);
+      if (photos.length) add(att, photoGrid(photos).node);
+      add(att, add(el('div', null, 'scroll'), t));
     } else add(att, el('div', 'ยังไม่มีไฟล์แนบ', 'muted'));
     if (data.can_attach) att.appendChild(uploadBox(d.id, refresh));
     view.appendChild(att);
@@ -763,6 +774,47 @@
     return box;
   }
 
+  /**
+   * รูปหลักฐานของเมนูแจ้งปัญหา: เปิดเรื่องแล้วเห็นรูปทันที ไม่ต้องดาวน์โหลดทีละไฟล์
+   * โหลดทีละรูปผ่าน attachments.download (สิทธิ์และ Audit เดิม) และจำไว้ในแท็บ เปิดซ้ำ/พิมพ์ต่อไม่โหลดใหม่
+   */
+  var photoCache = {};
+  function loadPhoto(a) {
+    var key = (me ? me.user_id : '') + ':' + a.id;
+    if (!photoCache[key]) {
+      photoCache[key] = callApi('attachments.download', { attachment_id: a.id }, { timeout: 180000 }).then(function (r) {
+        if (!r.ok) throw new Error('download');
+        var bin = atob(r.data.data_base64), bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return URL.createObjectURL(new Blob([bytes], { type: r.data.file_type }));
+      });
+      photoCache[key].catch(function () { delete photoCache[key]; });
+    }
+    return photoCache[key];
+  }
+  /** คืน { node, ready } · ready สำเร็จเมื่อทุกรูปแสดงแล้ว ค่าที่ได้ = จำนวนรูปที่เปิดไม่ได้ */
+  function photoGrid(list) {
+    var grid = el('div', null, 'photos'), failed = 0, chain = Promise.resolve();
+    list.forEach(function (a, i) {
+      var fig = el('figure'), note = el('div', 'กำลังเปิดรูป…', 'muted'), cap = 'รูปที่ ' + (i + 1) + ' ' + a.original_filename;
+      add(fig, note, el('figcaption', cap)); grid.appendChild(fig);
+      chain = chain.then(function () {
+        if (!grid.isConnected) return;   // ออกจากหน้านี้แล้ว ไม่โหลดรูปที่เหลือ
+        return loadPhoto(a).then(function (url) {
+          return new Promise(function (resolve, reject) {
+            var img = el('img', null, '', { alt: cap });
+            img.onload = function () {
+              var link = el('a', null, '', { href: url, target: '_blank', rel: 'noopener', 'aria-label': 'เปิด' + cap + ' ขนาดเต็ม' });
+              link.appendChild(img); fig.replaceChild(link, note); resolve();
+            };
+            img.onerror = reject; img.src = url;
+          });
+        }).catch(function () { failed++; note.textContent = 'เปิดรูปไม่สำเร็จ กรุณาเปิดหน้านี้ใหม่'; });
+      });
+    });
+    return { node: grid, ready: chain.then(function () { return failed; }) };
+  }
+
   function downloadAttachment(a) {
     return callApi('attachments.download', { attachment_id: a.id }, { timeout: 180000 }).then(function (r) {
       if (!r.ok) { reportFail(r); return; }
@@ -792,7 +844,21 @@
                   'problem_found_date', 'lot_no', 'expiry_date'];
   var TH_MONTHS = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
 
-  function thaiDigits(s) { return String(s).replace(/[0-9]/g, function (c) { return '๐๑๒๓๔๕๖๗๘๙'.charAt(+c); }); }
+  /** เลขไทย ยกเว้นเลขในคำที่มีอักษรอังกฤษ (3M, N95, Foley Fr16) ซึ่งเป็นชื่อสินค้า/รุ่น · ขนาด 10x12 และเลขที่เอกสารระบบ (M5-01/2570) แปลงตามปกติ */
+  function thaiDigits(s) {
+    return String(s).replace(/[A-Za-z0-9][A-Za-z0-9.,\/#-]*/g, function (w) {
+      if (/[A-Za-z]/.test(w.replace(/(\d)[xX](?=\d)/g, '$1')) && !/^M\d-\d+\/\d+$/.test(w)) return w;
+      return w.replace(/[0-9]/g, function (c) { return '๐๑๒๓๔๕๖๗๘๙'.charAt(+c); });
+    });
+  }
+  function arabicDigits(s) { return String(s).replace(/[๐-๙]/g, function (c) { return String('๐๑๒๓๔๕๖๗๘๙'.indexOf(c)); }); }
+  /** กติกาเลข (คุณพายุ 25 ธ.ค. 2569): ทุกเมนู/แบบฟอร์ม/รายงาน = อารบิก · บันทึกข้อความ ประกาศ หนังสือส่งออก = เลขไทย
+      แปลงตัวเลขทั้งแผ่นหลังประกอบเสร็จ (thai = true เป็นเลขไทย) */
+  function digitsIn(node, thai) {
+    var w = document.createTreeWalker(node, NodeFilter.SHOW_TEXT), n;
+    while ((n = w.nextNode())) { var t = thai ? thaiDigits(n.data) : arabicDigits(n.data); if (t !== n.data) n.data = t; }
+    return node;
+  }
   function pad2(n) { return (n < 10 ? '0' : '') + n; }
   /** ส่วนของวันเวลาตามเวลาไทย (UTC+7 ไม่มีเวลาออมแสง) — ไม่ขึ้นกับเขตเวลาของเครื่องผู้ใช้ */
   function bkk(iso) {
@@ -877,27 +943,27 @@
 
     var item = inp('item_name', 'text', 500); item.setAttribute('list', 'dl-m1-item');
     var lot = inp('lot_no', 'text', 100), exp = inp('expiry_date', 'date', 10);
-    add(sec('๑. วัสดุที่พบปัญหา'), field('item_name', 'ชื่อวัสดุ', item, true, 'พิมพ์ชื่อหรือรหัสแล้วเลือก (ไม่มีในรายการ พิมพ์เองได้)'),
+    add(sec('1. วัสดุที่พบปัญหา'), field('item_name', 'ชื่อวัสดุ', item, true, 'พิมพ์ชื่อหรือรหัสแล้วเลือก (ไม่มีในรายการ พิมพ์เองได้)'),
         row(field('lot_no', 'เลข Lot', lot), field('expiry_date', 'วันหมดอายุ', exp)));
 
     var vendor = inp('vendor_text', 'text', 1000); vendor.setAttribute('list', 'dl-m1-vendor');
-    add(sec('๒. บริษัท ยี่ห้อ หรือผู้จัดจำหน่าย'), field('vendor_text', 'ชื่อบริษัท/ยี่ห้อ/ชื่อการค้า', vendor, true));
+    add(sec('2. บริษัท ยี่ห้อ หรือผู้จัดจำหน่าย'), field('vendor_text', 'ชื่อบริษัท/ยี่ห้อ/ชื่อการค้า', vendor, true));
 
     var type = el('select'); inputs.problem_type = type;
     [''].concat(M1_TYPES).forEach(function (t) { var o = el('option', t || 'ไม่ระบุ'); o.value = t; type.appendChild(o); });
     var found = inp('problem_found_date', 'date', 10); found.max = todayYmd();
-    add(sec('๓. ปัญหาที่พบ'), row(field('problem_type', 'ประเภทปัญหา', type), field('problem_found_date', 'วันที่พบปัญหา', found, true)),
-        field('problem_1', '๓.๑ รายละเอียดปัญหา', area('problem_1', 3000, 4), true),
-        field('problem_2', '๓.๒', area('problem_2', 3000, 2)), field('problem_other', '๓.๓ อื่นๆ', area('problem_other', 3000, 2)));
+    add(sec('3. ปัญหาที่พบ'), row(field('problem_type', 'ประเภทปัญหา', type), field('problem_found_date', 'วันที่พบปัญหา', found, true)),
+        field('problem_1', '3.1 รายละเอียดปัญหา', area('problem_1', 3000, 4), true),
+        field('problem_2', '3.2', area('problem_2', 3000, 2)), field('problem_other', '3.3 อื่นๆ', area('problem_other', 3000, 2)));
 
-    add(sec('๔. ข้อเสนอแนะ'), field('suggestion', 'ข้อเสนอแนะ', area('suggestion', 3000, 3)));
+    add(sec('4. ข้อเสนอแนะ'), field('suggestion', 'ข้อเสนอแนะ', area('suggestion', 3000, 3)));
 
     add(sec('ผู้รายงาน'), row(field('reporter_name', 'ชื่อ-สกุล', inp('reporter_name'), true), field('reporter_position', 'ตำแหน่ง', inp('reporter_position'), true)),
         row(field('head_name', 'หัวหน้าหน่วยงาน', inp('head_name')), field('head_position', 'ตำแหน่งหัวหน้า', inp('head_position'))));
 
     var fileIn = el('input', null, '', { type: 'file', multiple: 'multiple', accept: '.pdf,.jpg,.jpeg,.png', id: 'm1-files' });
     var fileList = el('div', null, 'muted');
-    add(sec('ไฟล์หลักฐาน (ถ้ามี)'), add(el('div', null, 'f'), el('label', 'รูปถ่าย (ระบบย่อให้) หรือ PDF ไม่เกิน 10 MB', '', { for: 'm1-files' }), privacyNote(), fileIn, fileList));
+    add(sec('รูปถ่ายหลักฐาน (ควรแนบทุกครั้ง)'), add(el('div', null, 'f'), el('label', 'ถ่ายจุดที่ชำรุด วัสดุทั้งชิ้น และฉลากที่เห็นเลข Lot · เลือกได้หลายรูป (ระบบย่อให้) หรือ PDF ไม่เกิน 10 MB', '', { for: 'm1-files' }), privacyNote(), fileIn, fileList));
     function showFiles() { fileList.textContent = st.files.length ? 'รอแนบ: ' + st.files.map(function (f) { return f.name; }).join(', ') : ''; }
     fileIn.addEventListener('change', function () {
       [].slice.call(fileIn.files).forEach(function (f) {
@@ -1075,12 +1141,12 @@
     var card = el('div', null, 'card doc-part'), kv = el('dl', null, 'kv m1kv');
     add(card, el('h2', 'รายละเอียดรายงาน'));
     function row(label, value, multi) { if (value) add(kv, el('dt', label), el('dd', value, multi ? 'pre' : '')); }
-    row('๑. วัสดุ', r.item_name ? r.item_name + (r.item_code ? ' · ' + r.item_code : '') : '');
+    row('1. วัสดุ', r.item_name ? r.item_name + (r.item_code ? ' · ' + r.item_code : '') : '');
     row('เลข Lot', r.lot_no); row('วันหมดอายุ', thaiDate(r.expiry_date));
-    row('๒. บริษัท/ยี่ห้อ', r.vendor_text);
+    row('2. บริษัท/ยี่ห้อ', r.vendor_text);
     row('ประเภทปัญหา', r.problem_type); row('วันที่พบปัญหา', thaiDate(r.problem_found_date));
-    row('๓.๑', r.problem_1, true); row('๓.๒', r.problem_2, true); row('๓.๓ อื่นๆ', r.problem_other, true);
-    row('๔. ข้อเสนอแนะ', r.suggestion, true);
+    row('3.1', r.problem_1, true); row('3.2', r.problem_2, true); row('3.3 อื่นๆ', r.problem_other, true);
+    row('4. ข้อเสนอแนะ', r.suggestion, true);
     row('โทร', r.phone);
     row('ผู้รายงาน', [r.reporter_name, r.reporter_position].filter(Boolean).join(' · '));
     row('หัวหน้าหน่วยงาน', [r.head_name, r.head_position].filter(Boolean).join(' · '));
@@ -1177,6 +1243,19 @@
       add(bar, pr, el('span', 'เลือกเครื่องพิมพ์ "บันทึกเป็น PDF" เพื่อเก็บไฟล์', 'muted'));
       view.appendChild(bar);
       view.appendChild(d.module === 'M4' ? m4Paper(d, md) : m1Paper(d, md));
+      if (d.module === 'M1') {
+        var photos = (r.data.attachments || []).filter(function (a) { return isPhoto(a.original_filename); });
+        if (!photos.length) return;
+        // พิมพ์ก่อนรูปมาครบ = ได้กระดาษไม่มีหลักฐาน จึงรอให้รูปครบก่อน
+        var label = pr.textContent, g = photoGrid(photos), sheet = el('article', null, 'paper photo-sheet', { 'aria-label': 'รูปถ่ายหลักฐาน' });
+        pr.disabled = true; pr.textContent = 'กำลังเตรียมรูป…';
+        add(sheet, el('h1', 'รูปถ่ายหลักฐาน', 'p-title'), el('p', 'เลขที่ ' + d.doc_no + ' · ' + (md.report.item_name || ''), 'p-line'), g.node);
+        view.appendChild(sheet);
+        g.ready.then(function (failed) {
+          pr.disabled = false; pr.textContent = label;
+          if (failed) toast('เปิดรูปไม่สำเร็จ ' + failed + ' รูป กรุณาเปิดหน้านี้ใหม่ก่อนพิมพ์', true);
+        });
+      }
     });
   }
 
@@ -1191,12 +1270,13 @@
     add(paper, el('h1', md.form_title, 'p-title'));
     add(paper, add(el('p', null, 'p-line'), document.createTextNode('ชื่อหน่วยงาน '), el('span', r.department_name || d.department_name || '', 'fill grow'),
                    document.createTextNode(' เบอร์โทรศัพท์ '), el('span', r.phone || '', 'fill')));
-    add(paper, el('p', 'ข้าพเจ้าพบว่าเวชภัณฑ์ที่มิใช่ยา หรือวัสดุการแพทย์ที่เบิกจากคลังวัสดุการแพทย์โรงพยาบาลอุดรธานี มีปัญหาในการใช้งานตามรายละเอียดดังนี้', 'p-lead'));
-    add(paper, el('p', '๑. ชนิดของเวชภัณฑ์ที่มิใช่ยา หรือวัสดุการแพทย์', 'p-h'), lines(1, r.item_name));
-    add(paper, el('p', '๒. ชื่อบริษัท ยี่ห้อ ชื่อการค้า หรือผู้จัดจำหน่าย', 'p-h'), lines(2, r.vendor_text));
-    add(paper, el('p', '๓. ปัญหาที่พบ (ให้บรรยายรายละเอียดครบถ้วน)', 'p-h'),
-        lines(2, r.problem_1, '๓.๑'), lines(2, r.problem_2, '๓.๒'), lines(2, r.problem_other, '๓.๓ อื่นๆ'));
-    add(paper, el('p', '๔. ข้อเสนอแนะ', 'p-h'), lines(3, r.suggestion));
+    add(paper, add(el('p', 'ข้าพเจ้าพบว่าเวชภัณฑ์ที่มิใช่ยา หรือวัสดุการแพทย์ที่เบิกจากคลังวัสดุการแพทย์', 'p-lead'),
+                   el('span', 'โรงพยาบาลอุดรธานี', 'nb'), document.createTextNode(' มีปัญหาในการใช้งานตามรายละเอียดดังนี้')));
+    add(paper, el('p', '1. ชนิดของเวชภัณฑ์ที่มิใช่ยา หรือวัสดุการแพทย์', 'p-h'), lines(1, [r.item_name, r.lot_no ? 'Lot ' + r.lot_no : '', r.expiry_date ? 'หมดอายุ ' + thaiDate(r.expiry_date) : ''].filter(Boolean).join(' · ')));
+    add(paper, el('p', '2. ชื่อบริษัท ยี่ห้อ ชื่อการค้า หรือผู้จัดจำหน่าย', 'p-h'), lines(2, r.vendor_text));
+    add(paper, el('p', '3. ปัญหาที่พบ (ให้บรรยายรายละเอียดครบถ้วน)', 'p-h'),
+        lines(2, r.problem_1, '3.1'), lines(2, r.problem_2, '3.2'), lines(2, r.problem_other, '3.3 อื่นๆ'));
+    add(paper, el('p', '4. ข้อเสนอแนะ', 'p-h'), lines(3, r.suggestion));
     function sig(name, position, role, dateText) {
       var s = el('div', null, 'sig');
       add(s, el('div', 'ลงชื่อ ' + '.'.repeat(34)),
@@ -1207,10 +1287,10 @@
       return s;
     }
     var submitted = md.submitted_at || d.submitted_at;
-    add(paper, add(el('div', null, 'sigs'), sig(r.reporter_name, r.reporter_position, 'ผู้รายงาน', thaiDate(submitted, false, true)),
+    add(paper, add(el('div', null, 'sigs'), sig(r.reporter_name, r.reporter_position, 'ผู้รายงาน', thaiDate(submitted)),
                    sig(r.head_name, r.head_position, 'หัวหน้าหน่วยงาน', '')));
     add(paper, el('p', 'หมายเหตุ : ขอให้ส่งแบบฟอร์มนี้ที่ หัวหน้ากลุ่มงานพัสดุ รพ.อุดรธานี', 'p-note'));
-    add(paper, el('p', 'เลขที่ ' + d.doc_no + ' · ส่งผ่านระบบเอกสารงานวัสดุการแพทย์เมื่อ ' + thaiDate(submitted, true, true), 'p-sys'));
+    add(paper, el('p', 'เลขที่ ' + d.doc_no + ' · ส่งผ่านระบบเอกสารงานวัสดุการแพทย์เมื่อ ' + thaiDate(submitted, true), 'p-sys'));
     return paper;
   }
 
@@ -1218,7 +1298,6 @@
   var M4_REQUIRED = ['department_id', 'phone', 'item_id', 'quantity', 'unit', 'background', 'facts', 'signer_name', 'signer_position'];
   var M4_TEXT = ['phone', 'unit_doc_no', 'unit', 'background', 'facts', 'signer_name', 'signer_position', 'signer_role'];
   var M4_UNITS = ['เครื่อง', 'ชิ้น', 'อัน', 'ชุด', 'กล่อง', 'แพ็ค', 'ม้วน', 'ขวด', 'ถุง', 'คู่'];
-  function arabicDigits(s) { return String(s).replace(/[๐-๙]/g, function (c) { return String('๐๑๒๓๔๕๖๗๘๙'.indexOf(c)); }); }
   function m4ItemLabel(it) { return it.name + ' · ' + it.code; }
   function m4Subject(name, qty, unit) {
     return 'ขออนุมัติเบิก' + (name || '…') + (qty ? ' จำนวน ' + qty + (unit ? ' ' + unit : '') : '');
@@ -1283,7 +1362,7 @@
     var dept = inp('department_id', 'text', 200); dept.setAttribute('list', 'dl-m4-dept');
     var phone = inp('phone', 'tel', 50); phone.setAttribute('inputmode', 'tel');
     add(sec('ส่วนราชการ'), row(field('department_id', 'หน่วยงาน', dept, true, 'เลือกจากรายการ'), field('phone', 'โทร.', phone, true)),
-        field('unit_doc_no', 'ที่ (เลขหนังสือของหน่วยงาน ถ้ามี)', inp('unit_doc_no', 'text', 100), false, 'เช่น อด ๐๐๓๓.๑๐๓.๔/๕๔๖'));
+        field('unit_doc_no', 'ที่ (เลขหนังสือของหน่วยงาน ถ้ามี)', inp('unit_doc_no', 'text', 100), false, 'เช่น อด 0033.103.4/546'));
 
     var item = inp('item_id', 'text', 600); item.setAttribute('list', 'dl-m4-item');
     var qty = inp('quantity', 'text', 7); qty.setAttribute('inputmode', 'numeric');
@@ -1473,7 +1552,7 @@
     add(card, el('h2', 'บันทึกข้อความ'));
     function row(label, value, multi) { if (value) add(kv, el('dt', label), el('dd', value, multi ? 'pre' : '')); }
     row('ส่วนราชการ', [r.department_name, r.phone ? 'โทร. ' + r.phone : ''].filter(Boolean).join(' · '));
-    row('ที่', r.unit_doc_no);
+    row('ที่', arabicDigits(r.unit_doc_no || ''));
     row('เรื่อง', m4Subject(r.item_name, r.quantity, r.unit));
     row('รหัสวัสดุ', r.item_code);
     row('เรียน', md.to);
@@ -1575,7 +1654,7 @@
     var sys = 'เลขที่ ' + d.doc_no + ' · ส่งผ่านระบบเอกสารงานวัสดุการแพทย์โดย ' + (md.submitted_by_name || '-') + ' เมื่อ ' + thaiDate(sent, true, true);
     if (x && x.at) sys += ' · บันทึกผลแทนผู้สั่งโดย ' + (x.recorded_by_name || '-') + ' เมื่อ ' + thaiDate(x.at, true, true);
     add(paper, el('p', sys, 'p-sys'));
-    return paper;
+    return digitsIn(paper, true);
   }
 
   /* ---------- รายการที่ถูกจำกัด: ทุกคนดูได้ · พัสดุเพิ่ม/เอาออก ---------- */

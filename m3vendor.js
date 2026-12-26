@@ -10,11 +10,11 @@
   ['vendorx.round.save', 'vendorx.request.return', 'vendorx.request.reject', 'vendorx.request.send_eval', 'vendorx.request.approve']
     .forEach(function (a) { X.WRITE_ACTIONS.push(a); });
   Object.assign(X.FIELD_LABEL, { round_no: 'รอบที่', open_date: 'วันเปิดรับ', close_date: 'วันปิดรับ', due_date: 'กำหนดส่งผลประเมิน', template_id: 'แบบประเมิน', units: 'หน่วยงานที่ทดลองใช้', m2: 'รอบประเมิน' });
-  Object.assign(X.FIELD_MSG, { invalid_round: 'รูปแบบ เช่น 1/2569', invalid_date: 'วันที่ไม่ถูกต้อง', before_open: 'ต้องไม่ก่อนวันเปิดรับ', overlap: 'ช่วงวันซ้อนกับรอบอื่น',
+  Object.assign(X.FIELD_MSG, { invalid_round: 'รูปแบบ เช่น 1/2569', invalid_date: 'วันที่ไม่ถูกต้อง', before_open: 'ต้องไม่ก่อนวันเปิดรับ', overlap: 'ช่วงวันซ้อนกับรอบอื่น กรุณากำหนดวันปิดของรอบเดิมก่อน',
     in_use: 'มีคำขอในรอบนี้แล้ว เปลี่ยนเลขรอบไม่ได้', round_not_closed: 'ต้องปิดรอบประเมินก่อน', no_result: 'ยังไม่มีหน่วยงานส่งผลประเมิน' });
 
   var ST = { SUBMITTED: 'รอพัสดุตรวจ', RETURNED: 'ส่งกลับให้แก้ไข', EVALUATING: 'กำลังทดลองใช้', APPROVED: 'อนุมัติผลแล้ว', REJECTED: 'ไม่รับพิจารณา' };
-  var KIND = { spec: 'คุณลักษณะเฉพาะ (สเปก)', quote: 'ใบเสนอราคา', catalog: 'แค็ตตาล็อก', iso: 'ใบรับรอง ISO', other: 'เอกสารอื่น' };
+  var KIND = { photo: 'รูปวัสดุ', spec: 'คุณลักษณะเฉพาะ (สเปก)', quote: 'ใบเสนอราคา', catalog: 'แค็ตตาล็อก', iso: 'ใบรับรอง ISO', other: 'เอกสารอื่น' };
   function portalUrl() { var u = new URL('vendor.html', location.href); u.hash = ''; u.search = ''; return u.href; }
   function badge(s) { return el('span', ST[s] || s, 'badge s-' + (s === 'APPROVED' ? 'CLOSED' : s === 'EVALUATING' ? 'OPEN' : s)); }
   function failLine(box, r) {
@@ -104,7 +104,7 @@
       }
       q.addEventListener('input', draw); st.addEventListener('change', draw); draw();
       xl.addEventListener('click', function () {
-        var aoa = [['เลขที่', 'รอบ', 'ยื่นเมื่อ', 'บริษัท', 'ผู้แทน', 'โทรศัพท์', 'อีเมล', 'วัสดุ', 'ยี่ห้อ/รุ่น', 'อย.', 'เลข อย./เหตุผล', 'ISO', 'ISO/เหตุผล', 'ตัวอย่าง', 'สถานะ', 'ความเห็นพัสดุ', 'หน่วยงานทดลอง', 'ผู้ประเมิน', 'คะแนน (%)', 'อนุมัติผลเมื่อ']];
+        var aoa = [['เลขที่', 'รอบ', 'ยื่นเมื่อ', 'บริษัท', 'ผู้แทน', 'โทรศัพท์', 'อีเมล', 'วัสดุ', 'ยี่ห้อ/รุ่น', 'อย.', 'เลข อย./เหตุผล', 'ISO', 'ISO/เหตุผล', 'ตัวอย่าง', 'สถานะ', 'ความเห็นพัสดุ', 'หน่วยงานทดลอง', 'ใบประเมิน (ใบ)', 'คะแนน (%)', 'อนุมัติผลเมื่อ']];
         shown().forEach(function (x) {
           aoa.push([x.req_no, x.round_no, M3.thaiDay(x.submitted_at), x.company, x.rep_name, x.phone, x.vendor_email, x.item_name, x.brand_model,
             x.fda_has ? 'มี' : 'ไม่มี', x.fda_has ? x.fda_no : x.fda_why, x.iso_has ? 'มี' : 'ไม่มี', x.iso_has ? x.iso_text : x.iso_why, x.samples,
@@ -115,16 +115,20 @@
     });
   }
 
+  var NO_CLOSE = '2099-12-31';   // รอบที่ไม่กำหนดวันปิดรับ เก็บเป็นวันนี้ในชีต (หลังบ้านบังคับมีวันปิด) · ใช้ค่าเดียวกับ web/vendor.js
   function tabRounds(view, alive) {
     var form = el('form', null, 'card', { novalidate: 'novalidate' }), err = el('div', null, 'ferr', { role: 'alert' });
-    var no = el('input', null, '', { type: 'text', maxlength: '20', placeholder: 'เช่น 1/2569' }), od = el('input', null, '', { type: 'date' }), cd = el('input', null, '', { type: 'date' });
+    var no = el('input', null, '', { type: 'text', maxlength: '20', placeholder: 'เช่น 1/2570' }), od = el('input', null, '', { type: 'date' }), cd = el('input', null, '', { type: 'date' });
     var note = el('input', null, '', { type: 'text', maxlength: '1000' }), save = el('button', 'บันทึกรอบ', '', { type: 'submit' }), cancel = el('button', 'ยกเลิกแก้ไข', 'secondary', { type: 'button', hidden: 'hidden' });
+    var mode = add(el('select'), el('option', 'กำหนดวันปิด', '', { value: 'date' }), el('option', 'ไม่กำหนดวันปิด', '', { value: 'none' })), cdBox = M3.fieldBox('วันปิดรับ *', cd);
+    function setMode(m) { mode.value = m; cdBox.hidden = m === 'none'; }
+    mode.addEventListener('change', function () { setMode(mode.value); });
     var editing = null, title = el('h2', 'เพิ่มรอบรับคำขอ');
-    add(form, title, add(el('div', null, 'row'), M3.fieldBox('รอบที่ *', no), M3.fieldBox('วันเปิดรับ *', od), M3.fieldBox('วันปิดรับ *', cd)), M3.fieldBox('หมายเหตุ', note),
+    add(form, title, add(el('div', null, 'row'), M3.fieldBox('รอบประจำปีงบประมาณ *', no), M3.fieldBox('วันเปิดรับ *', od), M3.fieldBox('การปิดรับ *', mode), cdBox), M3.fieldBox('หมายเหตุ', note),
         err, add(el('div', null, 'actions'), save, cancel));
     var list = el('div', 'กำลังโหลด...', 'card muted');
     add(view, form, list);
-    function reset() { editing = null; no.value = od.value = cd.value = note.value = ''; title.textContent = 'เพิ่มรอบรับคำขอ'; cancel.hidden = true; err.textContent = ''; }
+    function reset() { editing = null; no.value = od.value = cd.value = note.value = ''; setMode('date'); title.textContent = 'เพิ่มรอบรับคำขอ'; cancel.hidden = true; err.textContent = ''; }
     cancel.addEventListener('click', reset);
     function load() {
       return callApi('vendorx.round.list', {}).then(function (r) {
@@ -134,16 +138,29 @@
         var today = M3.todayYmd();
         list.appendChild(table(['รอบที่', 'เปิดรับ', 'ปิดรับ', 'สถานะ', 'หมายเหตุ', ''], r.data.map(function (x) {
           var b = el('button', 'แก้ไข', 'secondary small', { type: 'button' });
-          b.addEventListener('click', function () { editing = x; no.value = x.round_no; od.value = x.open_date; cd.value = x.close_date; note.value = x.note || ''; title.textContent = 'แก้ไขรอบ ' + x.round_no; cancel.hidden = false; no.focus(); });
+          b.addEventListener('click', function () { err.textContent = ''; editing = x; no.value = x.round_no; od.value = x.open_date; setMode(x.close_date === NO_CLOSE ? 'none' : 'date'); cd.value = x.close_date === NO_CLOSE ? '' : x.close_date; note.value = x.note || ''; title.textContent = 'แก้ไขรอบ ' + x.round_no; cancel.hidden = false; no.focus(); });
           var s = today < x.open_date ? 'ยังไม่เปิด' : today > x.close_date ? 'ปิดแล้ว' : 'เปิดรับอยู่';
-          return [x.round_no, M3.thaiDay(x.open_date), M3.thaiDay(x.close_date), s, x.note, b];
+          var acts = add(el('div', null, 'actions'), b);
+          if (today >= x.open_date && today < x.close_date) {
+            var stop = el('button', 'ปิดรับสิ้นวันนี้', 'danger small', { type: 'button' });
+            stop.addEventListener('click', function () {
+              if (!window.confirm('ปิดรับคำขอรอบ ' + x.round_no + ' เมื่อสิ้นวันนี้')) return;
+              err.textContent = '';
+              guard(stop, function () {
+                return callApi('vendorx.round.save', { id: x.id, version: x.version, round_no: x.round_no, open_date: x.open_date, close_date: M3.todayYmd(), note: x.note || '' })
+                  .then(function (r) { if (!r.ok) return failLine(err, r); toast('กำหนดปิดรับสิ้นวันนี้แล้ว'); reset(); return load(); });
+              });
+            });
+            acts.appendChild(stop);
+          }
+          return [x.round_no, M3.thaiDay(x.open_date), x.close_date === NO_CLOSE ? 'ไม่กำหนด' : M3.thaiDay(x.close_date), s, x.note, acts];
         })));
       });
     }
     form.addEventListener('submit', function (ev) {
       ev.preventDefault(); err.textContent = '';
-      if (!no.value.trim() || !od.value || !cd.value) { err.textContent = 'กรอกรอบที่ วันเปิดรับ และวันปิดรับ'; return; }
-      var p = { round_no: no.value.trim(), open_date: od.value, close_date: cd.value, note: note.value.trim() };
+      if (!no.value.trim() || !od.value || (mode.value === 'date' && !cd.value)) { err.textContent = mode.value === 'date' ? 'กรอกรอบประจำปีงบประมาณ วันเปิดรับ และวันปิดรับ' : 'กรอกรอบประจำปีงบประมาณ และวันเปิดรับ'; return; }
+      var p = { round_no: no.value.trim(), open_date: od.value, close_date: mode.value === 'none' ? NO_CLOSE : cd.value, note: note.value.trim() };
       if (editing) { p.id = editing.id; p.version = editing.version; }
       guard(save, function () { return callApi('vendorx.round.save', p).then(function (r) { if (!r.ok) return failLine(err, r); toast('บันทึกรอบแล้ว'); reset(); return load(); }); });
     });
@@ -208,7 +225,7 @@
         });
         fc.appendChild(add(el('div', null, 'v-file ok'), add(el('span'), el('b', (KIND[f.kind] || f.kind) + ': '), document.createTextNode(f.original_filename + ' (' + Math.ceil(f.file_size / 1024) + ' KB)')), b));
       });
-      if (files.length) fc.appendChild(el('div', 'ผู้ประเมินเปิดได้เฉพาะคุณลักษณะเฉพาะ แค็ตตาล็อก และใบรับรอง ISO', 'muted'));
+      if (files.length) fc.appendChild(el('div', 'ผู้ประเมินเห็นได้เฉพาะรูปวัสดุ คุณลักษณะเฉพาะ แค็ตตาล็อก และใบรับรอง ISO', 'muted'));
       view.appendChild(fc);
 
       if (q.m2_document_id || s) {
@@ -216,7 +233,7 @@
         add(sc, el('h2', 'ผลการทดลองใช้'), q.m2_document_id ? add(el('p'), el('a', 'เปิดรอบประเมิน ' + (q.m2_doc_no || ''), '', { href: '#/documents/' + q.m2_document_id }),
             document.createTextNode(q.m2_status === 'CLOSED' ? ' (ปิดรอบแล้ว)' : ' (ยังเปิดอยู่ — ปิดรอบที่หน้ารอบประเมินเมื่อครบกำหนด)')) : null);
         if (s) {
-          add(sc, el('p', 'ส่งผลแล้ว ' + s.units_sent + '/' + s.units_total + ' หน่วยงาน · ผู้ประเมิน ' + s.evaluators + ' ท่าน · แบบประเมิน ' + (s.template_name || '-')),
+          add(sc, el('p', 'ส่งผลแล้ว ' + s.units_sent + '/' + s.units_total + ' หน่วยงาน · ใบประเมิน ' + s.evaluators + ' ใบ · แบบประเมิน ' + (s.template_name || '-')),
               el('p', 'คะแนนรวม ' + (s.pct === null ? '-' : A.n2(s.pct) + '%'), 'big'),
               table(['เกณฑ์', 'เฉลี่ย'], (s.criteria || []).map(function (c) { return [c.criterion, c.avg === null ? '-' : A.n2(c.avg)]; })));
         }

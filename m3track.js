@@ -37,9 +37,9 @@
       var ul = el('ul', null, 'tasklist');
       r.data.forEach(function (t) {
         var a = el('a', null, 'task', { href: '#/evalform/' + encodeURIComponent(t.assignment_id) });
-        var st = t.submitted_at ? el('span', 'ส่งครบแล้ว', 'chip ok') : t.overdue ? el('span', 'เลยกำหนด', 'chip bad') : el('span', 'รอประเมิน', 'chip');
+        var st = t.submitted_at ? el('span', 'ประเมินแล้ว', 'chip ok') : t.overdue ? el('span', 'เลยกำหนด', 'chip bad') : el('span', 'รอประเมิน', 'chip');
         add(a, add(el('div', null, 'task-main'), el('b', t.item_name), el('span', ' · ' + (t.product_name || t.vendor_text || ''), 'muted')),
-            add(el('div', null, 'task-meta'), st, el('span', ' ประเมินแล้ว ' + t.evaluated + '/' + t.max_evaluators + ' ท่าน · ภายใน ' + A.thaiDate(t.due_date), 'muted')));
+            add(el('div', null, 'task-meta'), st, el('span', ' ส่งแล้ว ' + t.evaluated + ' ใบ · ภายใน ' + A.thaiDate(t.due_date), 'muted')));
         ul.appendChild(add(el('li'), a));
       });
       slot.appendChild(add(c, ul));

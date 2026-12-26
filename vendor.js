@@ -59,8 +59,8 @@
 
   var LABEL = { company: 'ชื่อบริษัท', rep_name: 'ผู้แทน', phone: 'โทรศัพท์', item_name: 'วัสดุการแพทย์', brand_model: 'ยี่ห้อ / รุ่น', fda_has: 'ทะเบียน อย.', fda_no: 'เลขทะเบียน อย.',
     fda_why: 'เหตุผลที่ไม่มีทะเบียน อย.', iso_has: 'มาตรฐาน ISO', iso_text: 'มาตรฐาน/เอกสารรับรอง', iso_why: 'เหตุผลที่ไม่มีมาตรฐาน', samples: 'จำนวนตัวอย่าง', advice: 'คำแนะนำจากผู้ขาย',
-    attach_spec: 'ไฟล์คุณลักษณะเฉพาะ', attach_iso: 'ไฟล์ใบรับรองด้านความปลอดภัย', file_ids: 'ไฟล์แนบ', round: 'รอบรับคำขอ', files: 'ไฟล์แนบ', data: 'ไฟล์' };
-  var MSG = { required: 'ต้องกรอก', file_required: 'ต้องแนบไฟล์', invalid_phone: 'รูปแบบเบอร์โทรไม่ถูกต้อง', not_found: 'ไม่พบไฟล์ (ให้แนบใหม่)', too_many: 'เกินจำนวนที่กำหนด',
+    photo: 'รูปวัสดุ', attach_photo: 'รูปวัสดุ', attach_spec: 'ไฟล์คุณลักษณะเฉพาะ', attach_iso: 'ไฟล์ใบรับรองด้านความปลอดภัย', file_ids: 'ไฟล์แนบ', round: 'รอบรับคำขอ', files: 'ไฟล์แนบ', data: 'ไฟล์' };
+  var MSG = { image_only: 'ต้องเป็นภาพ JPG หรือ PNG', photo_too_large: 'ภาพใหญ่เกิน 2 MB', required: 'ต้องกรอก', file_required: 'ต้องแนบไฟล์', invalid_phone: 'รูปแบบเบอร์โทรไม่ถูกต้อง', not_found: 'ไม่พบไฟล์ (ให้แนบใหม่)', too_many: 'เกินจำนวนที่กำหนด',
     closed: 'ปิดรับคำขอแล้ว', too_large: 'ไฟล์ใหญ่เกิน 10 MB', type_mismatch: 'ชนิดไฟล์ไม่ตรงกับเนื้อไฟล์', bad_type: 'รับเฉพาะ PDF หรือภาพ', empty: 'ไฟล์ว่าง', too_long: 'ยาวเกินกำหนด' };
   function errText(r) {
     if (r.fields) return Object.keys(r.fields).map(function (k) { var b = k.split('.')[0]; return (LABEL[b] || 'ข้อมูล') + ': ' + (MSG[r.fields[k]] || r.fields[k]); }).join(' · ');
@@ -90,19 +90,36 @@
   }
   var ackVersion = null;
 
+  /* กติกาเลข: ประกาศและหนังสือแจ้งผล = เลขไทย · เมนูอื่น = อารบิก · .keep = คงตามต้นฉบับ (ชื่อบริษัท ยี่ห้อ/รุ่น รหัสตรวจสอบ ลิงก์) */
+  /* เลขในคำที่มีอักษรอังกฤษ (3M, N95) เป็นชื่อสินค้า ไม่แปลง · ขนาด 10x12 แปลง (กติกาเดียวกับ app.js) */
+  function thaiDigits(s) {
+    return String(s).replace(/[A-Za-z0-9][A-Za-z0-9.,\/#-]*/g, function (w) {
+      if (/[A-Za-z]/.test(w.replace(/(\d)[xX](?=\d)/g, '$1'))) return w;
+      return w.replace(/[0-9]/g, function (c) { return '๐๑๒๓๔๕๖๗๘๙'.charAt(+c); });
+    });
+  }
+  function thaiNum(node) {
+    var w = document.createTreeWalker(node, NodeFilter.SHOW_TEXT), n;
+    while ((n = w.nextNode())) if (!n.parentNode.closest('.keep')) n.data = thaiDigits(n.data);
+    return node;
+  }
+  function arabicNum(s) { return String(s).replace(/[๐-๙]/g, function (c) { return String('๐๑๒๓๔๕๖๗๘๙'.indexOf(c)); }); }
+
   /* ---------- ประกาศ ---------- */
+  var NO_CLOSE = '2099-12-31';   // รอบที่ไม่กำหนดวันปิดรับ · ใช้ค่าเดียวกับ web/m3vendor.js
+  function roundName(no) { return 'รอบการประเมิน ประจำปีงบประมาณ ' + no; }
   function noticeBox(notice, round, full) {
     var c = el('section', null, 'card v-ann');
-    add(c, el('div', 'ประกาศ ' + notice.issuer, 'muted'), el('h1', 'เปิดรับคำขอวางประเมินวัสดุการแพทย์' + (round ? ' รอบที่ ' + round.round_no : '')));
-    if (round) add(c, add(el('p'), el('span', 'ตั้งแต่ ' + thaiDay(round.open_date) + ' ถึง ' + thaiDay(round.close_date) + ' '),
+    add(c, el('div', 'ประกาศ ' + notice.issuer, 'muted'), el('h1', 'เปิดรับคำขอวางประเมินวัสดุการแพทย์'), round ? el('h2', roundName(round.round_no)) : null);
+    if (round) add(c, add(el('p'), el('span', 'ตั้งแต่ ' + thaiDay(round.open_date) + (round.close_date === NO_CLOSE ? ' จนกว่าจะประกาศปิดรับ ' : ' ถึง ' + thaiDay(round.close_date) + ' ')),
       el('span', round.is_open ? 'เปิดรับอยู่' : 'ปิดรับ', 'chip ' + (round.is_open ? 'ok' : 'bad'))), round.note ? el('div', round.note, 'muted') : null);
     else c.appendChild(el('p', 'ยังไม่มีประกาศรอบรับคำขอ', 'muted'));
-    if (!full) return c;
+    if (!full) return thaiNum(c);
     add(c, el('h3', notice.title + ' (ฉบับที่ ' + notice.version + ')'));
     var ol = el('ol'); notice.items.forEach(function (it) { add(ol, add(el('li'), el('b', it[0] + ' '), el('span', it[1]))); }); c.appendChild(ol);
     add(c, el('h3', 'หลักเกณฑ์การยื่นคำขอ')); ol = el('ol'); notice.rules.forEach(function (t) { ol.appendChild(el('li', t)); }); c.appendChild(ol);
     add(c, el('h3', 'กรณีมีความเสี่ยงด้านความปลอดภัยระหว่างประเมิน')); ol = el('ol'); notice.safety.forEach(function (t) { ol.appendChild(el('li', t)); }); c.appendChild(ol);
-    return c;
+    return thaiNum(c);
   }
   var FLOW = ['ยื่นคำขอและแนบเอกสารในระบบ', 'งานพัสดุ หมวดวัสดุการแพทย์ตรวจเอกสาร หากไม่ครบ ระบบแจ้งให้แก้ไข', 'งานพัสดุ หมวดวัสดุการแพทย์นัดส่งตัวอย่างและเลือกหน่วยงานทดลองใช้',
               'หน่วยงานทดลองใช้และประเมินผ่านระบบ', 'งานพัสดุ หมวดวัสดุการแพทย์อนุมัติผล ผู้ขายดูคะแนนได้ที่ "คำขอของฉัน"'];
@@ -158,6 +175,24 @@
   }
 
   /* ---------- ฟอร์มยื่นคำขอ (ร่างอัตโนมัติ · ไฟล์อัปโหลดทันที) ---------- */
+  /** ย่อรูปจากมือถือก่อนส่ง (ด้านยาว 1600 px) ผู้ประเมินเปิดหน้าได้เร็ว · ย่อไม่ได้ = ส่งไฟล์เดิม (เซิร์ฟเวอร์จำกัด 2 MB) */
+  function shrinkPhoto(file) {
+    return new Promise(function (resolve) {
+      if (!document.createElement('canvas').toBlob) { resolve(file); return; }
+      var url = URL.createObjectURL(file), img = new Image();
+      function done(x) { URL.revokeObjectURL(url); resolve(x); }
+      img.onerror = function () { done(file); };
+      img.onload = function () {
+        var k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        if (k === 1 && file.size <= 400 * 1024) { done(file); return; }
+        var c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+        var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+        c.toBlob(function (b) { if (b && b.size < file.size) { b.name = file.name.replace(/\.(jpe?g|png)$/i, '') + '.jpg'; done(b); } else done(file); }, 'image/jpeg', 0.82);
+      };
+      img.src = url;
+    });
+  }
+  var PHOTO_MAX = 3;
   var KINDS = [['spec', 'คุณลักษณะเฉพาะ', true], ['quote', 'ใบเสนอราคา', false], ['catalog', 'แค็ตตาล็อก', false], ['other', 'เอกสารอื่น', false]];
   var dirty = false;
   window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
@@ -218,7 +253,7 @@
     var f = el('form', null, 'card', { novalidate: 'novalidate' });
     add(view, add(el('p'), el('a', '‹ หน้าแรก', '', { href: '#/' })));
     add(f, el('h2', cur ? 'แก้ไขคำขอ ' + cur.request.req_no : 'ยื่นคำขอวางประเมิน'),
-      el('div', cur ? 'งานพัสดุส่งกลับให้แก้ไข: ' + (cur.request.officer_comment || '') : 'รอบที่ ' + h.round.round_no + ' · ปิดรับ ' + thaiDay(h.round.close_date), cur ? 'notice' : 'muted'), savedAt);
+      el('div', cur ? 'งานพัสดุส่งกลับให้แก้ไข: ' + (cur.request.officer_comment || '') : roundName(h.round.round_no) + (h.round.close_date === NO_CLOSE ? '' : ' · ปิดรับ ' + thaiDay(h.round.close_date)), cur ? 'notice' : 'muted'), savedAt);
     if (saved) { var rs = el('button', 'เริ่มกรอกใหม่', 'secondary small', { type: 'button' }); rs.addEventListener('click', function () { dropDraft(key); dirty = false; render(); }); f.appendChild(rs); }
 
     function field(k, label, req, attrs, multi) {
@@ -255,9 +290,10 @@
     // ไฟล์แนบ: อัปโหลดทันทีที่เลือก
     function fileSlot(kind, label, req) {
       var box = add(el('div', null, 'f'), add(el('label'), el('span', label + ' '), req ? el('span', '*', 'v-req') : el('span', '(ถ้ามี)', 'muted'))), list = el('div');
-      var pick = el('input', null, '', { type: 'file', accept: '.pdf,.jpg,.jpeg,.png', 'aria-label': 'แนบ' + label });
+      var photo = kind === 'photo';
+      var pick = el('input', null, '', { type: 'file', accept: photo ? 'image/jpeg,image/png' : '.pdf,.jpg,.jpeg,.png', 'aria-label': 'แนบ' + label });
       function draw() {
-        clear(list);
+        clear(list); if (photo) pick.hidden = files.filter(function (x) { return x.kind === kind; }).length >= PHOTO_MAX;
         files.filter(function (x) { return x.kind === kind; }).forEach(function (x) {
           var rm = el('button', 'ลบ', 'secondary small', { type: 'button', 'aria-label': 'ลบ ' + x.original_filename });
           rm.addEventListener('click', function () {
@@ -273,12 +309,13 @@
       }
       pick.addEventListener('change', function () {
         var file = pick.files && pick.files[0]; if (!file) return;
-        if (file.size > 10 * 1024 * 1024) { toast('ไฟล์ใหญ่เกิน 10 MB', true); pick.value = ''; return; }
+        if (photo && !/\.(jpe?g|png)$/i.test(file.name)) { toast('รูปวัสดุต้องเป็นภาพ JPG หรือ PNG', true); pick.value = ''; return; }
+        if (!photo && file.size > 10 * 1024 * 1024) { toast('ไฟล์ใหญ่เกิน 10 MB', true); pick.value = ''; return; }
         var st = el('div', 'กำลังอัปโหลด ' + file.name + ' ...', 'muted', { role: 'status' }); list.appendChild(st); pick.disabled = true;
-        var rd = new FileReader();
+        var name = file.name, rd = new FileReader();
         rd.onload = function () {
           var b64 = String(rd.result).split(',')[1] || '';
-          call('vendor.file.upload', { kind: kind, filename: file.name, data_base64: b64 }, null, 180000).then(function (r) {
+          call('vendor.file.upload', { kind: kind, filename: name, data_base64: b64 }, null, 180000).then(function (r) {
             pick.disabled = false; pick.value = ''; st.remove();
             if (!r.ok) { toast(file.name + ': ' + errText(r), true); return; }
             if (!files.some(function (y) { return y.id === r.data.file.id; })) files.push(r.data.file);
@@ -286,11 +323,12 @@
           });
         };
         rd.onerror = function () { pick.disabled = false; st.remove(); toast('อ่านไฟล์ไม่สำเร็จ', true); };
-        rd.readAsDataURL(file);
+        if (photo) shrinkPhoto(file).then(function (b) { name = b.name || name; rd.readAsDataURL(b); }); else rd.readAsDataURL(file);
       });
       draw();
-      return add(box, list, pick);
+      return add(box, photo ? el('div', 'ไม่เกิน 3 รูป · ให้เห็นตัววัสดุและฉลากชัดเจน · ห้ามมีราคาในรูป', 'muted') : null, list, pick);
     }
+    add(f, el('h3', 'รูปวัสดุ'), fileSlot('photo', 'รูปถ่ายวัสดุ', true));
     add(f, el('h3', 'เอกสารแนบ'));
     KINDS.forEach(function (k) { f.appendChild(fileSlot(k[0], k[1], k[2])); });
     add(f, el('div', 'PDF หรือภาพ ไม่เกิน 10 MB ต่อไฟล์ · ไฟล์อัปโหลดทันทีที่แนบ หากเน็ตหลุด ไฟล์ที่ขึ้น ✓ แล้วไม่ต้องแนบใหม่', 'muted'));
@@ -306,6 +344,7 @@
       if (v.fda_has === null || v.fda_has === undefined) miss.push('ทะเบียน อย. (มี/ไม่มี)'); else if (v.fda_has ? !v.fda_no.trim() : !v.fda_why.trim()) miss.push(v.fda_has ? LABEL.fda_no : LABEL.fda_why);
       if (v.iso_has === null || v.iso_has === undefined) miss.push('มาตรฐาน ISO (มี/ไม่มี)'); else if (v.iso_has ? !v.iso_text.trim() : !v.iso_why.trim()) miss.push(v.iso_has ? LABEL.iso_text : LABEL.iso_why);
       if (!files.some(function (x) { return x.kind === 'spec'; })) miss.push(LABEL.attach_spec);
+      if (!files.some(function (x) { return x.kind === 'photo'; })) miss.push(LABEL.attach_photo);
       if (v.iso_has === true && !files.some(function (x) { return x.kind === 'iso'; })) miss.push(LABEL.attach_iso);
       if (miss.length) { err.textContent = 'ยังไม่ครบ: ' + miss.join(', '); return; }
       var p = { company: v.company.trim(), rep_name: v.rep_name.trim(), phone: v.phone.trim(), item_name: v.item_name.trim(), brand_model: v.brand_model.trim(),
@@ -343,7 +382,7 @@
       if (q.status === 'RETURNED') c.appendChild(add(el('div', null, 'actions'), el('a', 'แก้ไขแล้วยื่นใหม่', 'button', { href: '#/edit/' + encodeURIComponent(q.id), role: 'button' })));
       view.appendChild(c);
       if (s) {
-        var sc = add(el('section', null, 'card'), el('h2', 'ผลการประเมิน ร้อยละ ' + n2(s.pct)), el('div', 'ผู้ประเมิน ' + s.evaluators + ' ท่าน ใน ' + s.units + ' หน่วยงาน', 'muted'));
+        var sc = add(el('section', null, 'card'), el('h2', 'ผลการประเมิน ร้อยละ ' + n2(s.pct)), el('div', 'ใบประเมิน ' + s.evaluators + ' ใบ จาก ' + s.units + ' หน่วยงาน', 'muted'));
         var t = el('table'), tb = el('tbody');
         add(t, add(el('thead'), add(el('tr'), el('th', 'เกณฑ์'), el('th', 'คะแนนเฉลี่ย (เต็ม 5)'))));
         s.criteria.forEach(function (x, i) { tb.appendChild(add(el('tr'), el('td', (i + 1) + '. ' + x.criterion), el('td', x.avg === null ? '-' : n2(x.avg)))); });
@@ -362,7 +401,7 @@
   function tp(tag, parts, cls) {
     var n = el(tag, null, cls || '');
     (Array.isArray(parts) ? parts : [parts]).forEach(function (x) {
-      if (x && x.v !== undefined) { var v = String(x.v); n.appendChild(v.length <= 32 ? el('span', v, 'nw') : document.createTextNode(v)); return; }
+      if (x && x.v !== undefined) { var v = String(x.v); n.appendChild(el('span', v, [v.length <= 32 ? 'nw' : '', x.keep ? 'keep' : ''].filter(Boolean).join(' '))); return; }
       var txt = String(x), re = new RegExp('(' + KEEP.join('|') + ')'), bits = txt.split(re);
       bits.forEach(function (b) { if (!b) return; n.appendChild(KEEP.indexOf(b) >= 0 ? el('span', b, 'nw') : document.createTextNode(b)); });
     });
@@ -374,18 +413,18 @@
       if (!r.ok) { view.appendChild(el('div', errText(r), 'card fail')); return; }
       var d = r.data, L = el('div', null, 'letter');
       add(L, add(el('p', null, 'c'), add(el('b'), tp('span', 'หนังสือแจ้งผลการประเมินวัสดุการแพทย์'))), tp('p', 'งานพัสดุ หมวดวัสดุการแพทย์ โรงพยาบาลอุดรธานี', 'c'),
-        el('p', 'ที่ '), el('p', thaiDay(d.approved_at), 'r'), tp('p', ['เรียน ', { v: d.company }]),
-        tp('p', ['ตามที่บริษัทฯ ได้ยื่นคำขอวางประเมินวัสดุการแพทย์ ', { v: d.item_name }, ' ยี่ห้อ/รุ่น ', { v: d.brand_model }, ' รอบที่ ' + d.round_no +
-          ' บัดนี้การประเมินเสร็จสิ้นแล้ว ผลการประเมินจากผู้ประเมิน ' + d.evaluators + ' ท่าน ใน ' + d.units + ' หน่วยงาน มีดังนี้'], 'ind'));
+        el('p', 'ที่ '), el('p', thaiDay(d.approved_at), 'r'), tp('p', ['เรียน ', { v: d.company, keep: true }]),
+        tp('p', ['ตามที่บริษัทฯ ได้ยื่นคำขอวางประเมินวัสดุการแพทย์ ', { v: d.item_name }, ' ยี่ห้อ/รุ่น ', { v: d.brand_model, keep: true }, ' ' + roundName(d.round_no) +
+          ' บัดนี้การประเมินเสร็จสิ้นแล้ว ผลการประเมินจากใบประเมิน ' + d.evaluators + ' ใบ ใน ' + d.units + ' หน่วยงาน มีดังนี้'], 'ind'));
       var t = el('table'); add(t, add(el('tr'), el('th', 'เกณฑ์'), tp('th', 'คะแนนเฉลี่ย (เต็ม 5)')));
       d.criteria.forEach(function (x, i) { t.appendChild(add(el('tr'), el('td', (i + 1) + '. ' + x.criterion), el('td', x.avg === null ? '-' : n2(x.avg)))); });
       t.appendChild(add(el('tr'), el('th', 'ผลรวม'), add(el('th'), el('span', 'ร้อยละ ' + n2(d.pct), 'nw'))));
       add(L, t, tp('p', 'ผลการประเมินนี้สะท้อนความคิดเห็นของบุคลากรผู้ใช้งานในโรงพยาบาลอุดรธานี เฉพาะผลิตภัณฑ์ รุ่น และสภาพการใช้งานที่ประเมินเท่านั้น ไม่ถือเป็นการรับรองหรือรับประกันคุณภาพ ความปลอดภัย หรือประสิทธิภาพของผลิตภัณฑ์ และไม่ถือเป็นการตกลงซื้อ (ประกาศฉบับที่ ' + d.notice_version + ')', 'ind'),
         add(el('div', null, 'sign'), el('p', '(..............................................)'), tp('p', 'หัวหน้างานพัสดุ หมวดวัสดุการแพทย์')),
-        add(el('div', null, 'foot'), add(tp('div', 'เลขที่คำขอ '), el('span', d.req_no, 'nw'), document.createTextNode(' · '), tp('span', 'รหัสตรวจสอบ '), el('span', d.verify_code, 'nw')),
-          add(el('div'), document.createTextNode('ตรวจสอบเอกสาร: '), el('span', verifyUrl(d.req_no, d.verify_code), 'url'))));
+        add(el('div', null, 'foot'), add(tp('div', 'เลขที่คำขอ '), el('span', d.req_no, 'nw'), document.createTextNode(' · '), tp('span', 'รหัสตรวจสอบ '), el('span', d.verify_code, 'nw keep')),
+          add(el('div'), document.createTextNode('ตรวจสอบเอกสาร: '), el('span', verifyUrl(d.req_no, d.verify_code), 'url keep'))));
       var pr = el('button', 'พิมพ์ / บันทึกเป็น PDF', '', { type: 'button' }); pr.addEventListener('click', function () { window.print(); });
-      add(view, el('p', 'ข้อมูลมาจากระบบโดยตรง แก้ไขไม่ได้', 'muted'), L, add(el('div', null, 'actions'), pr));
+      add(view, el('p', 'ข้อมูลมาจากระบบโดยตรง แก้ไขไม่ได้', 'muted'), thaiNum(L), add(el('div', null, 'actions'), pr));
     });
   }
 
@@ -400,7 +439,7 @@
     function check() {
       clear(out); if (!no.value.trim() || !code.value.trim()) { out.textContent = 'กรอกให้ครบ'; return; }
       guard(b, function () {
-        return call('vendor.verify', { req_no: no.value.trim(), code: code.value.trim() }).then(function (r) {
+        return call('vendor.verify', { req_no: arabicNum(no.value.trim()), code: arabicNum(code.value.trim()) }).then(function (r) {
           if (!r.ok) { out.appendChild(el('div', errText(r), 'fail')); return; }
           if (!r.data.valid) { out.appendChild(el('div', 'ไม่พบเอกสารนี้ในระบบ หรือรหัสไม่ตรง', 'fail')); return; }
           var d = r.data; add(out, el('div', 'ถูกต้อง: หนังสือฉบับนี้ออกโดยระบบของโรงพยาบาล ข้อมูลตรงกับด้านล่าง', 'pass'),

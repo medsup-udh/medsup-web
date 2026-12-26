@@ -1,18 +1,18 @@
 /* บัญชีหน่วยงาน (u001 + รหัสผ่าน) — ส่วนขยายของ app.js
    - หน้าเข้าสู่ระบบ: เพิ่มช่องชื่อผู้ใช้/รหัสผ่านของหน่วยงาน ใต้ปุ่ม Google
-   - เข้าครั้งแรก/หลังตั้งรหัสใหม่ ต้องเปลี่ยนรหัสก่อนใช้งาน
+   - ใช้รหัสที่แจกต่อได้ · เปลี่ยนเองได้ที่ลิงก์ เปลี่ยนรหัสผ่าน (หลังบ้านสั่งบังคับเปลี่ยนรายบัญชีได้)
    - ผู้ดูแลระบบ: สร้างบัญชีหน่วยงาน ตั้งรหัสชั่วคราวใหม่ (เห็นรหัสครั้งเดียว) */
 (window.MEDSUP_PLUGINS = window.MEDSUP_PLUGINS || []).push(function (X) {
   'use strict';
   var el = X.el, add = X.add, clear = X.clear, callApi = X.callApi, guard = X.guard, toast = X.toast, reportFail = X.reportFail, A = X.app;
   if (!A) return;
-  Object.assign(X.FIELD_MSG, { wrong: 'ไม่ถูกต้อง', locked: 'ใส่รหัสผิดหลายครั้ง กรุณารอ 1 นาทีแล้วลองใหม่ หรือแจ้งงานพัสดุตั้งรหัสใหม่', too_short: 'อย่างน้อย 8 ตัวอักษร',
+  Object.assign(X.FIELD_MSG, { wrong: 'ไม่ถูกต้อง', locked: 'ใส่รหัสผิดหลายครั้ง กรุณารอ 1 นาทีแล้วลองใหม่ หรือแจ้งงานพัสดุตั้งรหัสใหม่', too_short: 'สั้นเกินไป ใช้ตัวอักษรอังกฤษและตัวเลขรวมกันอย่างน้อย 6 ตัว',
     need_letter_digit: 'ต้องมีทั้งตัวอักษรและตัวเลข', contains_username: 'ห้ามมีชื่อผู้ใช้อยู่ในรหัส', same_as_old: 'ต้องไม่ซ้ำรหัสเดิม' });
   Object.assign(X.FIELD_LABEL, { password: 'รหัสผ่าน', old_password: 'รหัสผ่านเดิม', new_password: 'รหัสผ่านใหม่' });
   ['unit.password.change'].forEach(function (a) { X.WRITE_ACTIONS.push(a); });
   var MUST = 'medsup.unit_must_change';
   function must(v) { try { if (v === undefined) return sessionStorage.getItem(MUST) === '1'; if (v) sessionStorage.setItem(MUST, '1'); else sessionStorage.removeItem(MUST); } catch (e) { return false; } }
-  // รหัสที่ได้รับครั้งแรกสั้นกว่า 8 ตัว ไม่แยกตัวใหญ่เล็ก · รหัสที่หน่วยงานตั้งเอง (8 ตัวขึ้นไป) ส่งตามที่พิมพ์
+  // รหัสผ่านไม่แยกตัวใหญ่เล็ก (หลังบ้านเทียบเป็นตัวเล็ก) · รหัสยาวส่งตามที่พิมพ์ เผื่อรหัสที่ตั้งไว้ก่อนเปลี่ยนกติกา
   function givenPw(v) { var t = v.trim(); return t.length < 8 ? t.toLowerCase() : v; }
   function pwInput(id, auto) { return el('input', null, '', { type: 'password', id: id, maxlength: '100', autocomplete: auto }); }
   function showToggle(inputs) {
@@ -27,7 +27,7 @@
     var f = el('form', null, 'unitlogin', { autocomplete: 'on', novalidate: 'novalidate' });
     var u = el('input', null, '', { type: 'text', id: 'ul-user', maxlength: '20', autocomplete: 'username', autocapitalize: 'off', spellcheck: 'false', placeholder: 'เช่น u001' });
     var p = pwInput('ul-pass', 'current-password'), msg = el('p', null, '', { role: 'status', 'aria-live': 'polite' }), go = el('button', 'เข้าสู่ระบบ', '', { type: 'submit' });
-    add(f, el('h3', 'หรือ เข้าสู่ระบบด้วยบัญชีหน่วยงาน'), el('p', 'ใช้ร่วมกันในหน่วยงาน (ชื่อผู้ใช้และรหัสผ่านได้จากผู้ดูแลระบบ)', 'muted'),
+    add(f, el('h3', 'หรือ เข้าสู่ระบบด้วยบัญชีหน่วยงาน'), el('p', 'ใช้ร่วมกันในหน่วยงาน (ชื่อผู้ใช้และรหัสผ่านได้จากงานพัสดุ) · รหัสผ่านพิมพ์ตัวใหญ่หรือตัวเล็กก็ได้', 'muted'),
         add(el('div', null, 'row'), add(el('div'), el('label', 'ชื่อผู้ใช้', '', { for: 'ul-user' }), u), add(el('div'), el('label', 'รหัสผ่าน', '', { for: 'ul-pass' }), p)),
         showToggle([p]), add(el('div', null, 'actions'), go), msg);
     lv.appendChild(f);
@@ -54,11 +54,13 @@
   /* ---------- เปลี่ยนรหัสผ่าน (บัญชีหน่วยงาน) ---------- */
   function pagePw(view) {
     var me = X.me(), isUnit = /@unit\.medsup\.local$/.test(me.email || '');
-    var card = X.pageTitle(view, 'เปลี่ยนรหัสผ่านบัญชีหน่วยงาน', must() ? 'เข้าครั้งแรกหรือได้รหัสชั่วคราว ต้องเปลี่ยนรหัสก่อนใช้งาน' : 'รหัสใหม่อย่างน้อย 8 ตัว มีตัวอักษรและตัวเลข');
+    var card = X.pageTitle(view, 'เปลี่ยนรหัสผ่านบัญชีหน่วยงาน', must() ? 'เข้าใช้ครั้งแรก กรุณาตั้งรหัสใหม่ของหน่วยงาน' : 'ตั้งรหัสใหม่ของหน่วยงาน');
     if (!isUnit) { card.appendChild(el('div', 'หน้านี้สำหรับบัญชีหน่วยงานเท่านั้น', 'notice')); return; }
     var f = el('form', null, 'card', { novalidate: 'novalidate' }), o = pwInput('pw-old', 'current-password'), n1 = pwInput('pw-new', 'new-password'), n2 = pwInput('pw-new2', 'new-password');
     var e = el('div', null, 'ferr'), b = el('button', 'บันทึกรหัสใหม่', '', { type: 'submit' });
-    add(f, add(el('div', null, 'f'), el('label', 'รหัสผ่านเดิม (หรือรหัสชั่วคราว)', '', { for: 'pw-old' }), o),
+    add(f, add(el('div', null, 'notice'), el('b', 'ตั้งรหัสใหม่: ตัวอักษรอังกฤษและตัวเลขรวมกันอย่างน้อย 6 ตัว'),
+          el('div', 'พิมพ์ตัวใหญ่หรือตัวเล็กก็ได้')),
+        add(el('div', null, 'f'), el('label', 'รหัสผ่านเดิม (รหัสที่ได้รับจากงานพัสดุ)', '', { for: 'pw-old' }), o),
         add(el('div', null, 'row'), add(el('div'), el('label', 'รหัสผ่านใหม่', '', { for: 'pw-new' }), n1), add(el('div'), el('label', 'ยืนยันรหัสผ่านใหม่', '', { for: 'pw-new2' }), n2)),
         showToggle([o, n1, n2]), el('div', 'แจ้งรหัสใหม่เฉพาะคนในหน่วยงานที่ต้องประเมินหรือแจ้งปัญหา · เปลี่ยนรหัสเมื่อมีคนย้ายออก', 'muted'), e, add(el('div', null, 'actions'), b));
     view.appendChild(f);
@@ -86,7 +88,7 @@
     function showSecret(d) {
       clear(secret);
       add(secret, add(el('div', null, 'notice'), el('b', 'ชื่อผู้ใช้ ' + d.username + ' · รหัสชั่วคราว '), el('code', d.temp_password, 'secret'),
-        el('div', (d.department_name ? d.department_name + ' · ' : '') + 'จดหรือคัดลอกตอนนี้ ปิดหน้านี้แล้วดูอีกไม่ได้ · เข้าครั้งแรกระบบบังคับเปลี่ยนรหัส')));
+        el('div', (d.department_name ? d.department_name + ' · ' : '') + 'จดหรือคัดลอกตอนนี้ ปิดหน้านี้แล้วดูอีกไม่ได้ · หน่วยงานใช้รหัสนี้ต่อได้ หรือตั้งใหม่เองที่ เปลี่ยนรหัสผ่าน')));
     }
     function load() {
       return Promise.all([callApi('unit.account.list', {}), A.loadMaster('departments')]).then(function (res) {
@@ -126,7 +128,7 @@
       var again = el('button', 'ดาวน์โหลด Excel รหัสชั่วคราวอีกครั้ง', 'secondary small', { type: 'button' });
       again.addEventListener('click', function () { secretXlsx(rows); });
       add(secret, add(el('div', null, 'notice'), el('b', msg, isFail ? 'fail' : ''),
-        el('div', 'ไฟล์ Excel มีรหัสชั่วคราว เป็นเอกสารลับ ส่งให้หัวหน้าหน่วยงานโดยตรง แล้วลบไฟล์ · ปิดหน้านี้แล้วดาวน์โหลดอีกไม่ได้ (ต้องกดตั้งรหัสใหม่รายหน่วยงาน) · เข้าครั้งแรกระบบบังคับเปลี่ยนรหัส'),
+        el('div', 'ไฟล์ Excel มีรหัสชั่วคราว เป็นเอกสารลับ ส่งให้หัวหน้าหน่วยงานโดยตรง แล้วลบไฟล์ · ปิดหน้านี้แล้วดาวน์โหลดอีกไม่ได้ (ต้องกดตั้งรหัสใหม่รายหน่วยงาน) · หน่วยงานใช้รหัสนี้ต่อได้ หรือตั้งใหม่เองที่ เปลี่ยนรหัสผ่าน'),
         rows.length ? add(el('div', null, 'actions'), again) : null));
     }
     function leaveWarn(ev) { ev.preventDefault(); ev.returnValue = ''; }
@@ -137,7 +139,7 @@
       window.addEventListener('beforeunload', leaveWarn);
       function round() {
         clear(secret); add(secret, el('div', 'กำลังสร้างบัญชี ' + got.length + ' / ' + pendingN + ' หน่วยงาน · ห้ามปิดหน้านี้', 'notice'));
-        return callApi('unit.account.create_all', {}).then(function (r) {
+        return callApi('unit.account.create_all', {}, { timeout: 180000 }).then(function (r) {
           if (!r.ok) throw r;
           got = got.concat(r.data.created);
           return r.data.remaining > 0 && r.data.created.length ? round() : null;

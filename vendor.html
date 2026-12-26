@@ -9,7 +9,7 @@
   main.v { max-width:760px; margin:0 auto; padding:14px 16px 40px; }
   .v-ann { border-left:4px solid var(--brand); }
   .v-ann h1 { font-size:21px; margin:0 0 4px; }
-  .v-ann ol { padding-left:22px; margin:4px 0 8px; } .v-ann li { margin:2px 0; }
+  .v-ann ol { list-style-type:thai; padding-left:22px; margin:4px 0 8px; } .v-ann li { margin:2px 0; }
   .v-ann h3 { font-size:16px; margin:12px 0 2px; }
   .v-big { display:flex; gap:12px; align-items:center; text-decoration:none; color:inherit; }
   .v-big b { font-size:18px; } .v-big:hover { border-color:var(--brand); }
@@ -24,6 +24,17 @@
   .v-flow li { display:flex; gap:10px; margin:6px 0; } .v-flow li span { flex:0 0 26px; height:26px; border-radius:50%; background:var(--chip); display:inline-flex; align-items:center; justify-content:center; font-size:14px; }
   .v-flow li.done span { background:var(--ok); color:#fff; } .v-flow li.todo { color:var(--muted); }
   input, select, textarea { width:100%; }
+  /* ช่องกรอก ช่องติ๊ก ปุ่มเลือกไฟล์: สูงอย่างน้อย 48px กดง่ายบนมือถือ (ช่องของหน้านี้ไม่ระบุ type จึงไม่ได้รูปแบบจาก app.css) */
+  main.v input:not([type]) { font:inherit; font-size:16px; padding:10px 12px; min-height:48px; border:1px solid var(--field); border-radius:10px; background:var(--card); color:var(--text); }
+  main.v textarea { min-height:96px; padding:10px 12px; }
+  main.v form button:not(.small) { min-height:48px; }
+  main.v .v-choice button { flex:1 1 140px; }
+  main.v .v-file button.small { min-height:44px; min-width:56px; flex:none; }
+  main.v input[type=file] { font:inherit; font-size:15px; padding:6px; border:1px solid var(--field); border-radius:10px; background:var(--card); color:var(--muted); margin:4px 0; }
+  main.v input[type=file]::file-selector-button { font:inherit; font-weight:600; min-height:42px; padding:6px 16px; margin-right:12px; border:1px solid var(--brand); border-radius:8px; background:transparent; color:var(--brand); cursor:pointer; }
+  main.v label[for=ack] { gap:12px !important; margin:0 0 8px; padding:12px; border:1px solid var(--field); border-radius:10px; cursor:pointer; font-size:16px; }
+  main.v label[for=ack]:has(input:checked) { border-color:var(--brand); background:var(--chip); }
+  main.v #ack { flex:0 0 26px; width:26px; height:26px; margin:0; accent-color:var(--brand); cursor:pointer; }
   dl.kv { display:grid; grid-template-columns:max-content 1fr; gap:4px 14px; margin:8px 0; } dl.kv dt { color:var(--muted); } dl.kv dd { margin:0; overflow-wrap:anywhere; }
   @media (max-width:520px) { dl.kv { grid-template-columns:1fr; } dl.kv dd { margin-bottom:6px; } }
   /* หนังสือแจ้งผล: A4 · TH Sarabun 16pt · ไม่ตัดคำกลางบรรทัด */

@@ -344,9 +344,9 @@
       return c;
     }
     add(g, col('M6', 'ขอซื้อในแผน', 'วัสดุอยู่ในแผนจัดซื้อประจำปีของโรงพยาบาล (ค้นหาเจอในแผน) เพื่อยืนยันว่าหน่วยงานจะเบิกใช้จริง พัสดุจะได้ไม่ซื้อแล้วค้างจนหมดอายุ',
-              'คงคลังและยอดใช้ต่อเดือน · รายชื่อกรรมการ (ไม่ต้องใช้ PP เพราะรายการในแผนอนุมัติวงเงินแล้วตั้งแต่ต้นปีงบประมาณ)', 'แบบยืนยันการจัดซื้อตามแผน + เอกสาร ๑ รายชื่อกรรมการ เสนอหัวหน้ากลุ่มงานพัสดุ'),
+              'คงคลังและยอดใช้ต่อเดือน · รายชื่อกรรมการ (ไม่ต้องใช้ PP เพราะรายการในแผนอนุมัติวงเงินแล้วตั้งแต่ต้นปีงบประมาณ)', 'แบบยืนยันการจัดซื้อตามแผน + เอกสาร 1 รายชื่อกรรมการ เสนอหัวหน้ากลุ่มงานพัสดุ'),
            col('M5', 'ขอซื้อนอกแผน', 'วัสดุไม่อยู่ในแผน หรือเป็นรายการใหม่ ต้องขออนุมัติผู้อำนวยการ',
-              'PP ใบแจ้งความประสงค์ (บังคับ ใช้อ้างอิงขอเพิ่มวงเงินกลางปี) · เหตุผลความจำเป็น · การเบิกคืน/สิทธิ์ · ยอดใช้ต่อเดือน · คุณลักษณะเฉพาะ · ใบเสนอราคา · รายชื่อกรรมการ', 'บันทึกข้อความเรียนผู้อำนวยการ + เอกสาร ๑ รายชื่อกรรมการ'));
+              'PP ใบแจ้งความประสงค์ (บังคับ ใช้อ้างอิงขอเพิ่มวงเงินกลางปี) · เหตุผลความจำเป็น · การเบิกคืน/สิทธิ์ · ยอดใช้ต่อเดือน · คุณลักษณะเฉพาะ · ใบเสนอราคา · รายชื่อกรรมการ', 'บันทึกข้อความเรียนผู้อำนวยการ + เอกสาร 1 รายชื่อกรรมการ'));
     add(d, g, el('div', 'ไม่แน่ใจ: เริ่มที่ "ขอซื้อในแผน" แล้วค้นหาชื่อหรือรหัสวัสดุ ถ้าไม่เจอจึงใช้ "ขอซื้อนอกแผน"', 'muted'));
     return d;
   }
@@ -398,15 +398,15 @@
           fieldBox('เลขที่หนังสือของหน่วยงาน (ช่อง "ที่")', udn, false, 'เลขทะเบียนหนังสือส่งของหน่วยงาน · เว้นว่างได้ แล้วเขียนบนกระดาษหลังพิมพ์'), addStock);
 
       var bg = el('textarea', null, '', { rows: '3', maxlength: '3000' }); bg.value = (cur && cur.background) || '';
-      add(sec(form, '๑. ความเป็นมา'), fieldBox('ความเป็นมา (ถ้ามี)', bg, false, 'เช่น บริการที่เปิดใหม่ จำนวนผู้ป่วยที่เพิ่มขึ้น'));
+      add(sec(form, '1. ความเป็นมา'), fieldBox('ความเป็นมา (ถ้ามี)', bg, false, 'เช่น บริการที่เปิดใหม่ จำนวนผู้ป่วยที่เพิ่มขึ้น'));
 
-      var rs = sec(form, '๒. เหตุผลความจำเป็น');
+      var rs = sec(form, '2. เหตุผลความจำเป็น');
       var rboxes = REASONS.map(function (r) { var l = check(r, cur && cur.reason_codes && cur.reason_codes.indexOf(r) >= 0); rs.appendChild(l); return [r, l.box]; });
       var rtext = el('textarea', null, '', { rows: '3', maxlength: '3000' }); rtext.value = (cur && cur.reason_text) || '';
       rs.appendChild(fieldBox('รายละเอียดความจำเป็น', rtext, true, 'ผลต่อผู้ป่วยถ้าไม่มีวัสดุนี้ และทำไมใช้รายการในคลังแทนไม่ได้'));
       rs.appendChild(redFlag());
 
-      var ms = sec(form, '๓. การเบิกคืนค่าวัสดุ');
+      var ms = sec(form, '3. การเบิกคืนค่าวัสดุ');
       var reim = el('select'); add(reim, el('option', 'เลือก', '', { value: '' }));
       Object.keys(REIMBURSE).forEach(function (k) { var o = el('option', REIMBURSE[k]); o.value = k; reim.appendChild(o); }); reim.value = (cur && cur.reimburse) || '';
       ms.appendChild(fieldBox('เบิกคืนจากหน่วยงานที่เกี่ยวข้องได้หรือไม่', reim, true));
@@ -417,7 +417,7 @@
       function syncSchemes() { var off = reim.value === 'NO'; sbox.style.opacity = off ? .5 : 1; Object.keys(sboxes).forEach(function (k) { sboxes[k].disabled = off; }); }
       reim.addEventListener('change', syncSchemes); syncSchemes();
 
-      var ls = sec(form, '๔. รายการที่ขอซื้อ');
+      var ls = sec(form, '4. รายการที่ขอซื้อ');
       ls.appendChild(el('div', 'กำหนดคุณลักษณะตามความต้องการใช้งาน ไม่ระบุยี่ห้อหรือเขียนให้เข้าได้เพียงยี่ห้อเดียว (พ.ร.บ.จัดซื้อจัดจ้างฯ มาตรา 9)', 'notice'));
       var lbox = el('div'), sumLine = el('div', null, 'p-sum56'), addBtn = el('button', '+ เพิ่มรายการ', 'secondary small', { type: 'button' });
       add(ls, lbox, add(el('div', null, 'actions'), addBtn), sumLine);
@@ -462,12 +462,12 @@
       }
       renderLines();
 
-      var cs = sec(form, '๕. คณะกรรมการ');
+      var cs = sec(form, '5. คณะกรรมการ');
       comm = committeeBox(cs, cur && cur.committees, cur && cur.purchase_method); comm.setTotal(total);
-      var as = sec(form, '๖. เอกสารประกอบ');
+      var as = sec(form, '6. เอกสารประกอบ');
       var qc = numInput(cur ? cur.quotation_count : null); as.appendChild(fieldBox('ใบเสนอราคา (จำนวนบริษัท)', qc));
       var checks = checksBox(as, cur ? cur.attach_checks : { pp: true }, 'M5');
-      as.appendChild(el('div', 'ชุดเอกสารที่ควรแนบในระบบ: คุณลักษณะเฉพาะ · ใบเสนอราคา · เอกสาร ๑ รายชื่อกรรมการ (ระบบพิมพ์ให้) — ยังไม่ครบก็ส่งได้ แนบเพิ่มภายหลังได้', 'muted'));
+      as.appendChild(el('div', 'ชุดเอกสารที่ควรแนบในระบบ: คุณลักษณะเฉพาะ · ใบเสนอราคา · เอกสาร 1 รายชื่อกรรมการ (ระบบพิมพ์ให้) — ยังไม่ครบก็ส่งได้ แนบเพิ่มภายหลังได้', 'muted'));
       var note = el('textarea', null, '', { rows: '2', maxlength: '2000' }); note.value = (cur && cur.note) || ''; as.appendChild(fieldBox('หมายเหตุ', note));
 
       var errs = el('div', null, 'ferr'); form.appendChild(errs);
@@ -718,9 +718,9 @@
   function fitLines(root) {
     [].forEach.call(root.querySelectorAll(FIT_SEL), function (n) {
       n.style.whiteSpace = 'nowrap'; [].forEach.call(n.children, function (c) { c.style.whiteSpace = 'nowrap'; });
-      var pt = parseFloat(getComputedStyle(n).fontSize) * 0.75, guard = 0, min = n.closest('.m-keep16, .sheet56') ? 16 : 11;   // ช่องลงนามคงไว้ ๑๖ พอยต์
+      var pt = parseFloat(getComputedStyle(n).fontSize) * 0.75, guard = 0, min = n.closest('.plan56 .m-pair16') ? 13 : n.closest('.m-keep16, .sheet56') ? 16 : 11;   // ช่องลงนามคงไว้ ๑๖ พอยต์
       while (overflowing(n) && pt > min && guard++ < 24) { pt -= 0.5; n.style.fontSize = pt + 'pt'; }
-      if (overflowing(n)) { n.style.whiteSpace = ''; [].forEach.call(n.children, function (c) { c.style.whiteSpace = ''; }); }   // ยาวเกินจริง ให้ตัดบรรทัดตามคำ
+      if (overflowing(n)) { var ws = n.closest('.plan56 .m-pair16') ? 'normal' : ''; n.style.whiteSpace = ws; [].forEach.call(n.children, function (c) { c.style.whiteSpace = ws; }); }   // ยาวเกินจริง ให้ตัดบรรทัดตามคำ
     });
   }
   function paperEl(label) { return el('article', null, 'paper paper56' + (hasThSarabun() ? ' th16' : ''), { 'aria-label': label }); }
@@ -775,23 +775,30 @@
     return w;
   }
 
+  /* ช่องลงรับของพัสดุ (แบบ วชย.1 เดิม): เลขรับและเวลาเว้นให้เขียนมือ · วันที่รับ = วันเดียวกับท้ายกระดาษ */
+  function receiveBox(d) {
+    var rec = (d.history || []).filter(function (h) { return h.action === 'RECEIVE'; }).pop();
+    return add(el('div', null, 'm-recv'), el('span', 'พัสดุรับเลขที่ ' + '.'.repeat(13)),
+      el('span', 'วันที่ ' + (rec ? thaiDay(rec.at) : '.'.repeat(24))), el('span', 'เวลา ' + '.'.repeat(10) + ' น.'));
+  }
+
   function paperM6(doc, md) {
     var d = md.data, p = paperEl('แบบยืนยันสำหรับพิมพ์');
-    p.className += ' memo56';
-    add(p, el('h1', md.form_title, 'p-title'), el('p', 'ประจำปีงบประมาณ พ.ศ. ' + th(d.fiscal_year), 'p-center'));
+    p.className += ' memo56 plan56';
+    add(p, el('h1', md.form_title + ' (วชย.1)', 'p-title'), el('p', 'ประจำปีงบประมาณ พ.ศ. ' + th(d.fiscal_year), 'p-center'));
     var l2 = el('p', null, 'm-line m-2col');
     add(l2, add(el('span', null, 'm-half'), el('b', 'ที่'), el('span', ' ' + th(d.unit_doc_no || ''), 'm-fill')), add(el('span', null, 'm-half'), el('b', 'วันที่'), el('span', ' ' + th(thaiDay(doc.submitted_at)), 'm-fill')));
     p.appendChild(l2);
-    add(p, el('p', 'เรียน หัวหน้ากลุ่มงานพัสดุ', 'm-to'));
+    add(p, add(el('div', null, 'm-torow'), el('p', 'เรียน หัวหน้ากลุ่มงานพัสดุ', 'm-to'), receiveBox(d)));   // แถวเดียวกัน ไม่กินความสูงหน้ากระดาษ
     add(p, el('p', th('ข้าพเจ้า หน่วยงาน ' + shortDept(d.department_name) + ' โทร ' + (d.phone || '') + ' ขอยืนยันความต้องการใช้วัสดุการแพทย์ตามแผนจัดซื้อ และจะเบิกใช้ตามจำนวนที่ยืนยัน ดังรายการต่อไปนี้'), 'm-para'));
     p.appendChild(pTable(['ที่', 'รหัส', 'รายการ', 'หน่วยนับ', 'คงคลัง', 'ใช้/เดือน', 'จำนวน', 'ราคา/หน่วย', 'จำนวนเงิน (บาท)'],
       d.lines.map(function (l) { return [th(l.line_no), l.item_code || '-', l.item_name, l.unit || '', th(qtyText(l.stock_on_hand)), th(qtyText(l.use_per_month)), th(qtyText(l.qty)), th(money(l.unit_price)), th(money(l.amount))]; }),
       ['รวมเป็นเงิน (' + d.total_text + ')', th(money(d.total_amount))]));
-    if (hasCommittee(d.committees)) p.appendChild(el('p', 'รายชื่อคณะกรรมการตามเอกสาร ๑ ที่แนบ', 'p-lead'));
+    if (hasCommittee(d.committees)) p.appendChild(el('p', 'รายชื่อคณะกรรมการตามเอกสาร 1 ที่แนบ', 'p-lead'));
     // เอกสารประกอบ (คุณลักษณะเฉพาะ ใบเสนอราคา ฯลฯ) ไม่พิมพ์ แต่ยังต้องแนบในระบบครบชุดเหมือนเดิม
     if (d.note) p.appendChild(el('p', 'หมายเหตุ: ' + d.note));
     // แบบยืนยันใช้กำกับภายใน (ไม่ใช่บันทึกข้อความ): ผู้จัดทำซ้าย · หัวหน้าหน่วยงานขวา แถวเดียวกัน
-    p.appendChild(sigGrid([msig(d.preparer, ['ผู้จัดทำ']), msig(d.head, ['หัวหน้า' + shortDept(d.department_name)], { edit: true })], 2, 'm-pair16 m-keep16'));
+    p.appendChild(sigGrid([msig(d.preparer, ['ผู้จัดทำ'], { sign: true }), msig(d.head, ['หัวหน้า' + shortDept(d.department_name)], { edit: true, sign: true })], 2, 'm-pair16 m-keep16'));
     // ส่วนพัสดุ: ความเห็น · ทราบ/มอบ (เว้นจุดให้เขียนชื่อผู้รับมอบ) · เว้นที่ลงนาม · ชื่อหัวหน้ากลุ่มงานพัสดุ
     var sp = d.supply || { name: SUPPLY_HEAD.name, position: SUPPLY_HEAD.position };
     var box = el('div', null, 'msig m-supbox');
@@ -803,12 +810,11 @@
     box.appendChild(who);
     p.appendChild(add(el('div', null, 'mgrid m-keep16'), box));
     p.appendChild(footerDates(doc, d, false));
-    return p;
+    return X.app.digitsIn(p, false);   // แบบยืนยันภายใน ไม่ใช่บันทึกข้อความ
   }
 
   /* บันทึกข้อความตามแบบหนังสือราชการ (ต้นแบบ: บันทึกขอซื้อน้ำยาทำลายเชื้อ กลุ่มงานการพยาบาลผู้ป่วยห้องผ่าตัด) */
-  var TH_DIG = '๐๑๒๓๔๕๖๗๘๙';
-  function th(v) { return String(v === null || v === undefined ? '' : v).replace(/[0-9]/g, function (c) { return TH_DIG[c]; }); }
+  function th(v) { return X.app.thaiDigits(v === null || v === undefined ? '' : v); }
   function memoLine(label, value, cls) { var p = el('p', null, 'm-line ' + (cls || '')); add(p, el('b', label), el('span', value, 'm-fill')); return p; }
   function para(head, text) { var p = el('p', null, 'm-para'); if (head) add(p, el('b', head), document.createTextNode('  ')); p.appendChild(document.createTextNode(text || '')); return p; }
   function shortDept(n) { return String(n || '').replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim(); }
@@ -819,7 +825,7 @@
     if (opt.title) w.appendChild(el('div', opt.title, 'm-etitle'));
     (opt.above || []).forEach(function (x) { w.appendChild(x); });
     var nm = el('span', s && s.name ? s.name : '.'.repeat(32));
-    add(w, el('div', '', 'msig-space'), add(el('div'), document.createTextNode('('), opt.edit ? editable(nm) : nm, document.createTextNode(')')));
+    add(w, el('div', opt.sign ? '(ลงชื่อ)' + '.'.repeat(28) : '', 'msig-space' + (opt.sign ? ' m-sign' : '')), add(el('div'), document.createTextNode('('), opt.edit ? editable(nm) : nm, document.createTextNode(')')));
     (s && s.position ? [s.position] : []).concat((roleLines || []).filter(function (r) { return !(s && s.position === r); })).forEach(function (t) { w.appendChild(el('div', t)); });
     return w;
   }
@@ -888,7 +894,7 @@
     var b4 = msig(DIRECTOR, [], { edit: true, title: 'คำสั่งผู้อำนวยการ', above: [el('div', '☐ อนุมัติ   ☐ ไม่อนุมัติ', 'm-note')] });
     p.appendChild(sigGrid([b1, b2, b3, b4], 2, 'm-endorse'));
     p.appendChild(footerDates(doc, d, true));
-    return p;
+    return X.app.digitsIn(p, true);
   }
   function sigGrid(blocks, cols, extra) { var g = el('div', null, 'mgrid mgrid' + cols + (extra ? ' ' + extra : '')); blocks.forEach(function (b) { g.appendChild(b); }); return g; }
 
@@ -915,7 +921,7 @@
     p.appendChild(el('p', 'จึงเรียนมาเพื่อโปรดดำเนินการ', 'm-para'));
     p.appendChild(sigGrid([el('div'), msig(d.head, ['หัวหน้า' + shortDept(d.department_name)], { edit: true })], 2, 'm-author m-keep16'));
     p.appendChild(add(el('div', null, 'p-foot'), el('div', 'หมายเหตุ', 'f-h'), el('div', '*  หน่วยงานที่ขอ: ' + (d.department_name || '-')), el('div', '**** ประกอบเอกสารเลขที่ในระบบ ' + th(doc.doc_no))));
-    return p;
+    return X.app.digitsIn(p, doc.module === 'M5');   // แนบบันทึกข้อความ = เลขไทย · แนบแบบยืนยันแผน = อารบิก
   }
 
   /* ---------- รายงานแผน + ส่งออก + นำเข้าแผน ---------- */
@@ -1093,6 +1099,8 @@
             '@font-face{font-family:"TH Sarabun New";src:local("TH Sarabun New"),url("vendor/fonts/THSarabunNew.woff") format("woff");font-weight:400}' +
             '@font-face{font-family:"TH Sarabun New";src:local("TH Sarabun New Bold"),url("vendor/fonts/THSarabunNew-Bold.woff") format("woff");font-weight:700}' +
             '.memo56 .m-sub2{padding-left:3cm;margin:0}' +
+            '.memo56 .m-recv{width:max-content;max-width:100%;box-sizing:border-box;margin:0 0 0 auto;border:.5pt solid #000;padding:0 6px;font-size:11pt;line-height:1.4;display:flex;flex-wrap:wrap;gap:0 6px}.memo56 .m-recv span{white-space:nowrap}.memo56 .msig .m-sign{display:flex;align-items:flex-end;justify-content:center;margin-top:0}' +
+            '.memo56 .m-torow{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px}.memo56.plan56 .m-pair16{grid-template-columns:auto minmax(0,max-content)}.plan56 .p-foot{page-break-inside:avoid;break-inside:avoid}.paper56.plan56 table.ptable th:nth-child(3){width:36%}@media (max-width:640px){.memo56.plan56 .m-pair16{grid-template-columns:minmax(0,1fr)}}' +
             '.g2-56{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0}.gcol56{border:1px solid var(--line,#ddd);border-radius:8px;padding:8px 10px;font-size:14px;display:flex;flex-direction:column;gap:3px}.gcol56.on{border-color:#3a78b8;background:#eef6fd}' +
             '@media (max-width:640px){.g2-56{grid-template-columns:1fr}}' +
             '.paper56{width:210mm;max-width:100%;box-sizing:border-box;padding:15mm 15mm 15mm 25mm}.memo56 .m-title{font-size:29pt!important}.memo56 .m-line b{font-size:20pt!important}' +

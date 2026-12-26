@@ -1,6 +1,6 @@
 /* Menu 2 ประเมินวัสดุ ชุด 26 พ.ย. 2569 — ส่วนขยายของ app.js (แทนหน้าเดิม: ประเมินวัสดุ ใบประเมิน รอบประเมิน รายงานผล)
    - ส่งให้หน่วยงานประเมินได้ไม่จำกัด · เลือกได้ 3 แบบ: ค้นหา · ทั้งกลุ่มงาน · ทีละหน่วยงาน · ชุดหน่วยงานที่บันทึกไว้
-   - หน่วยงานละ 3 ท่าน ท่านละ 1 ใบ · บัญชีเดียวกรอกพร้อมกันหลายเครื่องได้ · คะแนนอย่างเดียว ไม่มีผ่าน/ไม่ผ่าน ไม่มีระดับ
+   - ไม่จำกัดจำนวนใบต่อหน่วยงาน ไม่เก็บชื่อผู้ประเมิน เก็บเฉพาะตำแหน่ง · บัญชีเดียวกรอกพร้อมกันหลายเครื่องได้ · คะแนนอย่างเดียว ไม่มีผ่าน/ไม่ผ่าน ไม่มีระดับ
    - ข้อมูลจากเซิร์ฟเวอร์แสดงด้วย textContent เท่านั้น */
 (window.MEDSUP_PLUGINS = window.MEDSUP_PLUGINS || []).push(function (X) {
   'use strict';
@@ -8,7 +8,7 @@
   if (!A) return;   // app.js ยังไม่ได้แก้ด้วย patch-m3.js
   ['m2x.unitset.save'].forEach(function (a) { X.WRITE_ACTIONS.push(a); });
   Object.assign(X.FIELD_MSG, { duplicate: 'ซ้ำกับที่มีอยู่แล้ว' });
-  Object.assign(X.FIELD_LABEL, { evaluator_name: 'ชื่อผู้ประเมิน', evaluator_position: 'ตำแหน่ง', department_ids: 'หน่วยงาน' });
+  Object.assign(X.FIELD_LABEL, { evaluator_position: 'ตำแหน่ง', department_ids: 'หน่วยงาน' });
 
   function pct(x) { return typeof x === 'number' ? x.toFixed(2) : '-'; }
   function C() { return A.consts(); }
@@ -20,7 +20,16 @@
     } catch (e) { return null; }
   }
   try { Object.keys(localStorage).forEach(function (k) { if (/^medsup\.m2form:/.test(k)) localStorage.removeItem(k); }); } catch (e) { /* ล้างร่างแบบเดิมที่ค้างในเครื่อง */ }
-  function sameName(a, b) { return String(a || '').replace(/\s+/g, '').toLowerCase() === String(b || '').replace(/\s+/g, '').toLowerCase(); }
+  // ใบที่ส่งจากเครื่องนี้ (รหัสงาน จำนวน เวลา เท่านั้น ไม่มีคะแนนหรือตำแหน่ง) ใช้เตือนไม่ให้ท่านเดิมส่งซ้ำ · เก็บ 120 วัน
+  var DONE_KEY = 'medsup.m2done';
+  function doneMap() { try { return JSON.parse(localStorage.getItem(DONE_KEY) || '{}') || {}; } catch (e) { return {}; } }
+  function markDone(id) {
+    try {
+      var m = doneMap(), old = Date.now() - 120 * 86400000;
+      Object.keys(m).forEach(function (k) { if (!m[k] || !(m[k].at > old)) delete m[k]; });
+      m[id] = { n: (m[id] ? m[id].n : 0) + 1, at: Date.now() }; localStorage.setItem(DONE_KEY, JSON.stringify(m));
+    } catch (e) { /* เครื่องไม่ให้เก็บ → ไม่มีคำเตือน แต่ส่งได้ตามปกติ */ }
+  }
   function groupOf(name) { var m = /^(.*?)\s*\(/.exec(name || ''); return m && m[1] ? m[1].trim() : 'หน่วยงานอื่น'; }
   function replacePage(path, render) { X.pages.forEach(function (p) { if (p.path === path) p.render = render; }); }
 
@@ -39,8 +48,8 @@
       if (!r.data.length) { add(tbox, el('div', 'ไม่มีงานประเมินค้าง', 'muted')); return; }
       var ul = el('ul', null, 'tasklist');
       r.data.forEach(function (t) {
-        var a = el('a', null, 'task', { href: '#/evalform/' + encodeURIComponent(t.assignment_id) }), max = t.max_evaluators || 3;
-        var state = t.submitted_at ? el('span', 'ครบ ' + max + ' ท่านแล้ว', 'chip ok') : t.overdue ? el('span', 'เลยกำหนด · ' + t.evaluated + '/' + max, 'chip bad') : el('span', 'ประเมินแล้ว ' + t.evaluated + '/' + max + ' ท่าน', 'chip');
+        var a = el('a', null, 'task', { href: '#/evalform/' + encodeURIComponent(t.assignment_id) });
+        var state = t.submitted_at ? el('span', 'ประเมินแล้ว ' + t.evaluated + ' ใบ', 'chip ok') : t.overdue ? el('span', 'เลยกำหนด', 'chip bad') : el('span', 'รอประเมิน', 'chip');
         add(a, add(el('div', null, 'task-main'), el('b', t.item_name), el('span', ' · ' + (t.product_name || t.vendor_text || ''), 'muted')),
             add(el('div', null, 'task-meta'), state, el('span', ' ภายใน ' + A.thaiDate(t.due_date), 'muted')));
         ul.appendChild(add(el('li'), a));
@@ -58,13 +67,13 @@
     });
   }
 
-  /* ---------- ใบประเมิน (หน่วยงานละ 3 ท่าน) ---------- */
+  /* ---------- ใบประเมิน (ไม่จำกัดจำนวน ไม่ระบุชื่อ) ---------- */
   function pageEvalForm(view, args, alive) {
     var id = decodeURIComponent(args[0] || ''), box = X.loading(view);
     callApi('m2.assignment.get', { assignment_id: id }).then(function (r) {
       if (!alive()) return; box.remove();
       if (!r.ok) { A.errLine(view, r); return; }
-      var g = r.data, max = g.max_evaluators || 3;
+      var g = r.data;
       var head = add(el('div', null, 'card'), el('h1', 'แบบประเมิน ' + g.item_name), el('div', g.template_name || '', 'muted'));
       var kv = el('dl', null, 'kv');
       add(kv, el('dt', 'รหัสและชื่อวัสดุ'), el('dd', (g.item_code ? g.item_code + ' ' : '') + g.item_name),
@@ -73,31 +82,69 @@
           el('dt', 'กำหนดส่ง'), add(el('dd'), document.createTextNode(A.thaiDate(g.due_date) + ' '), g.can_submit && g.due_date && g.due_date < g.today ? el('span', 'เลยกำหนด', 'chip bad') : null));
       add(head, kv, add(el('div', null, 'actions'), el('a', '← ประเมินวัสดุ', '', { href: '#/eval' })));
       view.appendChild(head);
-      if (g.vendor_files) view.appendChild(vendorDocs(g));
+      if (g.vendor_files) {
+        var photos = g.vendor_files.filter(function (f) { return f.kind === 'photo'; });
+        g.vendor_files = g.vendor_files.filter(function (f) { return f.kind !== 'photo'; });
+        if (photos.length) view.appendChild(vendorPhotos(g, photos.length));
+        view.appendChild(vendorDocs(g));
+      }
 
-      var who = add(el('div', null, 'card'), el('h2', 'ผู้ประเมินของหน่วยงาน (' + g.evaluators.length + '/' + max + ' ท่าน)'));
+      var who = add(el('div', null, 'card'), el('h2', 'ใบประเมินของหน่วยงาน (' + g.evaluators.length + ' ใบ)'));
       if (g.evaluators.length) {
-        var ol = el('ol', null, 'steps');
-        g.evaluators.forEach(function (e) { ol.appendChild(el('li', e.name + ' · ' + e.position + ' · ส่งเมื่อ ' + X.fmtDate(e.submitted_at) + (e.on_behalf ? ' (พัสดุบันทึกแทน)' : ''))); });
-        who.appendChild(ol);
-      } else who.appendChild(el('div', 'ยังไม่มีผู้ประเมิน', 'muted'));
-      who.appendChild(el('div', 'หน่วยงานละ ' + max + ' ท่าน ท่านละ 1 ใบ · ใช้บัญชีหน่วยงานเดียวกันกรอกพร้อมกันหลายเครื่องได้ · ชื่อซ้ำส่งไม่ได้ · ครบ ' + max + ' ท่านระบบปิดรับ', 'muted'));
+        var cnt = {}, chips = el('div', null, 'chips');
+        g.evaluators.forEach(function (e) { cnt[e.position] = (cnt[e.position] || 0) + 1; });
+        Object.keys(cnt).forEach(function (p) { chips.appendChild(el('span', p + ' ' + cnt[p], 'chip')); });
+        add(who, chips, el('div', 'ล่าสุด ' + X.fmtDate(g.evaluators[g.evaluators.length - 1].submitted_at), 'muted'));
+      } else who.appendChild(el('div', 'ยังไม่มีใบประเมิน', 'muted'));
+      ['ท่านละ 1 ใบ ไม่จำกัดจำนวนท่าน', 'กรอกพร้อมกันหลายเครื่องได้', 'ส่งได้จนกว่าพัสดุปิดรอบ'].forEach(function (x) { who.appendChild(el('div', x, 'muted')); });
       view.appendChild(who);
 
-      if (g.responses) g.responses.forEach(function (x) { view.appendChild(responseCard(g, x)); });
-      if (g.unit_score && g.unit_score.n) view.appendChild(el('div', 'คะแนนของหน่วยงาน (เฉลี่ยร้อยละของ ' + g.unit_score.n + ' ท่าน): ' + pct(g.unit_score.pct), 'card score-line'));
+      if (g.responses) g.responses.forEach(function (x, i) { view.appendChild(responseCard(g, x, i + 1, g.responses.length > 3)); });
+      if (g.unit_score && g.unit_score.n) view.appendChild(el('div', 'คะแนนของหน่วยงาน (เฉลี่ยร้อยละของ ' + g.unit_score.n + ' ใบ): ' + pct(g.unit_score.pct), 'card score-line'));
       if (!g.can_submit) {
-        if (g.evaluators.length < max) view.appendChild(el('div', g.moved_in_after_open ? 'คุณเลือกหน่วยงานนี้หลังรอบเปิด ให้คนเดิมของหน่วยงานประเมิน หรือแจ้งพัสดุ'
+        view.appendChild(el('div', g.moved_in_after_open ? 'คุณเลือกหน่วยงานนี้หลังรอบเปิด ให้คนเดิมของหน่วยงานประเมิน หรือแจ้งพัสดุ'
                                                          : g.status === 'OPEN' ? 'ยังส่งใบนี้ไม่ได้' : 'รอบนี้ปิดแล้ว', 'card notice'));
         return;
       }
-      view.appendChild(scoreForm(g));
+      // เครื่องนี้เคยส่งรายการนี้แล้ว → เตือนก่อน ไม่ห้าม (หอผู้ป่วยใช้เครื่องร่วมกัน) · มีร่างค้างในแท็บนี้ = กำลังกรอกอยู่ เปิดใบต่อทันที
+      var done = g.on_behalf ? null : doneMap()[g.assignment_id];
+      if (!done || sstore(formKey(g))) { view.appendChild(scoreForm(g)); return; }
+      var more = el('button', 'ส่งใบประเมินของอีกท่าน', 'secondary', { type: 'button' });
+      var ask = add(el('div', null, 'card notice again'), el('b', 'เครื่องนี้ส่งใบประเมินรายการนี้แล้ว ' + done.n + ' ใบ'),
+                    el('div', 'ท่านที่ส่งแล้วไม่ต้องส่งซ้ำ'), add(el('div', null, 'actions'), more));
+      more.addEventListener('click', function () { var f = scoreForm(g); ask.replaceWith(f); f.scrollIntoView({ block: 'start' }); });
+      view.appendChild(ask);
     });
   }
 
   /* ---------- เอกสารจากผู้ขาย (เซิร์ฟเวอร์ส่งมาเฉพาะชนิดที่ผู้ประเมินเปิดได้) ---------- */
   var VKIND = { spec: 'คุณลักษณะเฉพาะ', catalog: 'แค็ตตาล็อก', iso: 'ใบรับรองความปลอดภัย' };
   function sizeText(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.ceil(n / 1024) + ' KB'; }
+  var photoCache = {};   // ส่งใบแล้วหน้าโหลดใหม่ ไม่ต้องดึงรูปซ้ำ (อยู่ในหน่วยความจำของแท็บเท่านั้น)
+  function b64Bytes(b64) { var bin = atob(b64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+  function vendorPhotos(g, n) {
+    var me = X.me(), key = (me.user_id || me.email) + ':' + g.assignment_id;
+    var c = add(el('div', null, 'card evalphotos'), el('h2', 'รูปวัสดุ')), box = el('div', null, 'photo-row', { role: 'status' }); c.appendChild(box);
+    function draw(urls) {
+      clear(box); box.removeAttribute('role');
+      urls.forEach(function (u, i) {
+        var label = 'รูปวัสดุ ' + (i + 1) + ' ' + g.item_name;
+        box.appendChild(add(el('a', null, 'photo', { href: u, target: '_blank', rel: 'noopener', title: 'ดูรูปขนาดเต็ม' }), el('img', null, '', { src: u, alt: label })));
+      });
+    }
+    function load() {
+      clear(box); for (var i = 0; i < n; i++) box.appendChild(el('div', i ? '' : 'กำลังโหลดรูป...', 'photo muted'));
+      callApi('m2.vendor_photos', { assignment_id: g.assignment_id }, { timeout: 90000 }).then(function (r) {
+        if (!r.ok) {
+          clear(box); var again = el('button', 'โหลดรูปอีกครั้ง', 'secondary small', { type: 'button' }); again.addEventListener('click', load);
+          add(box, el('span', 'โหลดรูปไม่สำเร็จ ประเมินต่อได้ตามปกติ', 'muted'), again); return;
+        }
+        draw(photoCache[key] = r.data.map(function (p) { return URL.createObjectURL(new Blob([b64Bytes(p.data_base64)], { type: p.file_type })); }));
+      });
+    }
+    if (photoCache[key]) draw(photoCache[key]); else load();
+    return c;
+  }
   function vendorDocs(g) {
     var c = add(el('div', null, 'card evaldocs'), el('h2', 'เอกสารจากผู้ขาย (' + g.vendor_files.length + ')'));
     if (!g.vendor_files.length) { c.appendChild(el('div', 'ไม่มีเอกสาร', 'muted')); return c; }
@@ -111,8 +158,7 @@
         guard(b, function () {
           var got = blob ? Promise.resolve(blob) : callApi('m2.vendor_file.download', { assignment_id: g.assignment_id, file_id: f.id }, { timeout: 180000 }).then(function (r) {
             if (!r.ok) { reportFail(r); return null; }
-            var bin = atob(r.data.data_base64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-            return (blob = new Blob([u], { type: r.data.file_type }));   // เปิดซ้ำในหน้าเดิมไม่ต้องโหลดใหม่
+            return (blob = new Blob([b64Bytes(r.data.data_base64)], { type: r.data.file_type }));   // เปิดซ้ำในหน้าเดิมไม่ต้องโหลดใหม่
           });
           return got.then(function (bl) {
             if (!bl) { if (win) win.close(); return; }
@@ -131,8 +177,9 @@
     return c;
   }
 
-  function responseCard(g, x) {
-    var S = C().M2_SCALE, c = add(el('div', null, 'card reply'), el('h2', x.evaluator_name + ' · ' + x.evaluator_position));
+  function responseCard(g, x, no, fold) {   // เกิน 3 ใบ → พับไว้ กดดูทีละใบ
+    var S = C().M2_SCALE, title = 'ใบที่ ' + no + ' · ' + x.evaluator_position;
+    var c = fold ? add(el('details', null, 'card reply'), el('summary', title + ' · ร้อยละ ' + pct(x.score.pct))) : add(el('div', null, 'card reply'), el('h2', title));
     var t = el('table'), tb = el('tbody');
     add(t, add(el('thead'), add(el('tr'), el('th', 'หัวข้อ'), el('th', 'คะแนน'))));
     g.criteria.forEach(function (q, i) { var s = x.scores[i]; add(tb, add(el('tr'), el('td', (i + 1) + '. ' + q), el('td', typeof s === 'number' ? s + ' · ' + S[5 - s][1] : 'ไม่ได้ใช้'))); });
@@ -142,12 +189,12 @@
         x.suggestion ? add(el('div'), el('b', 'ข้อเสนอแนะ'), el('div', x.suggestion, 'pre')) : null,
         el('div', 'ส่งเมื่อ ' + X.fmtDate(x.submitted_at) + (x.on_behalf ? ' (พัสดุบันทึกแทน)' : ''), 'muted'));
     if (X.hasRole('OFFICER') && g.status === 'OPEN') {
-      var re = el('button', 'ให้ส่งใหม่ (ใบนี้ไม่นับ)', 'secondary', { type: 'button' });
+      var re = el('button', 'ไม่นับใบนี้', 'secondary', { type: 'button' });
       re.addEventListener('click', function () {
-        A.askComment('เหตุผลที่ให้ส่งใหม่', function (text) {
+        A.askComment('เหตุผลที่ไม่นับใบนี้', function (text) {
           return callApi('m2.response.reopen', { response_id: x.id, comment: text }).then(function (r) {
             if (!r.ok) { reportFail(r); return false; }
-            toast('เปิดให้ส่งใหม่แล้ว'); A.route(); return true;
+            toast('ไม่นับใบนี้แล้ว หน่วยงานส่งใหม่ได้'); A.route(); return true;
           });
         });
       });
@@ -156,13 +203,14 @@
     return c;
   }
 
+  function formKey(g) { var me = X.me(); return 'm2form:' + (me.user_id || me.email) + ':' + g.assignment_id; }
   function scoreForm(g) {
-    var S = C().M2_SCALE, me = X.me(), key = 'm2form:' + (me.user_id || me.email) + ':' + g.assignment_id, saved = sstore(key) || {};
+    var S = C().M2_SCALE, key = formKey(g), saved = sstore(key) || {};
     var form = el('form', null, 'card scoreform', { novalidate: 'novalidate', autocomplete: 'off' }), picks = saved.picks || {}, errs = [];
     var summary = el('p', null, 'score-line', { 'aria-live': 'polite' });
-    add(form, el('h2', 'ใบประเมินท่านที่ ' + (g.evaluators.length + 1)));
-    if (g.on_behalf) form.appendChild(el('div', 'คุณกำลังบันทึกแทนหน่วยงาน ' + g.department_name + ' กรอกชื่อผู้ประเมินตามใบที่ได้รับ', 'notice'));
-    function persist() { sstore(key, { picks: picks, suggestion: sug.value, name: nm.value, pos: ps.value }); }
+    add(form, el('h2', 'ใบประเมิน'));
+    if (g.on_behalf) form.appendChild(el('div', 'คุณกำลังบันทึกแทนหน่วยงาน ' + g.department_name + ' เลือกตำแหน่งตามใบที่ได้รับ', 'notice'));
+    function persist() { sstore(key, { picks: picks, suggestion: sug.value, pos: pos }); }
     function current() {
       var vals = g.criteria.map(function (q, i) { return picks[i] === 'na' ? null : (typeof picks[i] === 'number' ? picks[i] : undefined); });
       var nums = vals.filter(function (v) { return typeof v === 'number'; }), sum = nums.reduce(function (a, b) { return a + b; }, 0);
@@ -181,16 +229,16 @@
       add(fs, el('legend', (i + 1) + '. ' + q), row, er); form.appendChild(fs);
     });
     var sug = el('textarea', null, '', { maxlength: '3000', rows: '3', id: 'm2-sug' }); sug.value = saved.suggestion || '';
-    var nm = el('input', null, '', { type: 'text', maxlength: '200', id: 'm2-name', autocomplete: 'name' }), ps = el('input', null, '', { type: 'text', maxlength: '200', id: 'm2-pos', list: 'dl-m2-pos' });
-    // บัญชีหน่วยงาน (ใช้ร่วมกัน) ไม่เติมชื่อบัญชีให้ ต้องพิมพ์ชื่อผู้ประเมินเอง
-    var shared = /@unit\.medsup\.local$/.test(me.email || '');
-    nm.value = saved.name || (g.on_behalf || shared || g.evaluators.some(function (e) { return sameName(e.name, me.full_name); }) ? '' : me.full_name || '');
-    ps.value = saved.pos || (g.on_behalf || shared ? '' : me.position || '');
-    var nmErr = el('div', null, 'ferr'), psErr = el('div', null, 'ferr');
-    [sug, nm, ps].forEach(function (t) { t.addEventListener('input', function () { persist(); nmErr.textContent = ''; psErr.textContent = ''; }); });
-    add(form, add(el('div', null, 'f'), el('label', 'ข้อเสนอแนะ (ถ้ามี)', '', { for: 'm2-sug' }), sug),
-        add(el('div', null, 'row'), add(el('div'), el('label', 'ชื่อผู้ประเมิน *', '', { for: 'm2-name' }), nm, nmErr), add(el('div'), el('label', 'ตำแหน่ง *', '', { for: 'm2-pos' }), ps, psErr)),
-        A.dataList('dl-m2-pos', C().POSITIONS), summary);
+    var pos = g.positions.indexOf(saved.pos) >= 0 ? saved.pos : '', posRow = el('div', null, 'scale'), posErr = el('div', null, 'ferr');
+    g.positions.forEach(function (p) {
+      var lab = el('label', null, 'pick'), inp = el('input', null, '', { type: 'radio', name: 'm2-pos', value: p });
+      inp.checked = p === pos;
+      inp.addEventListener('change', function () { pos = p; posErr.textContent = ''; persist(); });
+      posRow.appendChild(add(lab, inp, el('span', p)));
+    });
+    sug.addEventListener('input', persist);
+    var posBox = add(el('fieldset', null, 'crit pos'), el('legend', 'ตำแหน่งผู้ประเมิน (ไม่ต้องระบุชื่อ)'), posRow, posErr);
+    add(form, posBox, add(el('div', null, 'f'), el('label', 'ข้อเสนอแนะ (ถ้ามี)', '', { for: 'm2-sug' }), sug), summary);
     var send = el('button', 'ส่งผลประเมิน', '', { type: 'submit' }), rid = null, sig = null;
     add(form, add(el('div', null, 'actions'), send));
     current();
@@ -199,22 +247,17 @@
       var vals = current(), first = -1;
       vals.forEach(function (v, i) { errs[i].textContent = v === undefined ? 'ยังไม่ได้เลือก' : ''; if (v === undefined && first < 0) first = i; });
       if (first < 0 && !vals.some(function (v) { return typeof v === 'number'; })) { errs[0].textContent = 'ต้องให้คะแนนอย่างน้อย 1 ข้อ'; first = 0; }
-      nmErr.textContent = !nm.value.trim() ? 'ต้องกรอก' : g.evaluators.some(function (e) { return sameName(e.name, nm.value); }) ? 'ชื่อนี้ประเมินรายการนี้แล้ว' : '';
-      psErr.textContent = ps.value.trim() ? '' : 'ต้องกรอก';
+      posErr.textContent = pos ? '' : 'ยังไม่ได้เลือก';
       if (first >= 0) { form.querySelectorAll('fieldset.crit')[first].scrollIntoView({ block: 'center' }); return; }
-      if (nmErr.textContent || psErr.textContent) { nm.focus(); return; }
-      if (!window.confirm('ส่งผลประเมินของ ' + nm.value.trim() + '? ส่งแล้วแก้เองไม่ได้ (ถ้าผิด แจ้งพัสดุให้เปิดส่งใหม่)')) return;
-      var payload = { assignment_id: g.assignment_id, scores: vals, suggestion: sug.value.trim(), evaluator_name: nm.value.trim(), evaluator_position: ps.value.trim() };
+      if (!pos) { posBox.scrollIntoView({ block: 'center' }); return; }
+      if (!window.confirm('ส่งผลประเมิน? ส่งแล้วแก้เองไม่ได้ (ถ้าผิด แจ้งพัสดุ)')) return;
+      var payload = { assignment_id: g.assignment_id, scores: vals, suggestion: sug.value.trim(), evaluator_position: pos };
       var s = JSON.stringify(payload); if (s !== sig) { sig = s; rid = A.newRequestId(); }   // กดซ้ำหลังเน็ตหลุด = คำขอเดิม ไม่เกิดใบซ้ำ
       guard(send, function () {
         return callApi('m2.response.submit', payload, { requestId: rid }).then(function (r) {
-          if (!r.ok) {
-            if (r.code === 'DUPLICATE') { toast('หน่วยงานนี้ครบ 3 ท่านแล้ว (มีเครื่องอื่นส่งก่อน)', true); sstore(key, null); A.route(); return; }
-            if (r.fields && r.fields.evaluator_name === 'duplicate') { nmErr.textContent = 'ชื่อนี้ประเมินรายการนี้แล้ว'; nm.focus(); }
-            reportFail(r); return;
-          }
-          sstore(key, null);
-          toast('ส่งผลประเมินแล้ว (' + r.data.evaluated + '/' + r.data.max_evaluators + ' ท่าน)'); A.route();
+          if (!r.ok) { reportFail(r); return; }
+          sstore(key, null); if (!g.on_behalf) markDone(g.assignment_id);
+          toast('ส่งผลประเมินแล้ว'); A.route();
         });
       });
     });
@@ -433,9 +476,9 @@
 
   /* ---------- หน้าเอกสารรอบประเมิน (พัสดุ) ---------- */
   function roundBody(view, d, md) {
-    var R = C().M2_REASON, max = md.max_evaluators || 3;
+    var R = C().M2_REASON;
     var sum = add(el('div', null, 'card doc-part'), el('h2', 'ความคืบหน้า')), kv = el('dl', null, 'kv');
-    add(kv, el('dt', 'กำหนดส่ง'), el('dd', A.thaiDate(md.due_date) || '-'), el('dt', 'ส่งผลแล้ว'), el('dd', md.sent + ' จาก ' + md.total + ' หน่วยงาน (ครบ ' + max + ' ท่าน ' + md.complete + ' หน่วยงาน)'));
+    add(kv, el('dt', 'กำหนดส่ง'), el('dd', A.thaiDate(md.due_date) || '-'), el('dt', 'ส่งผลแล้ว'), el('dd', md.sent + ' จาก ' + md.total + ' หน่วยงาน'));
     if (md.note) add(kv, el('dt', 'หมายเหตุ'), el('dd', md.note));
     sum.appendChild(kv);
     if (md.total) { var bar = el('div', null, 'bar'), fill = el('i'); fill.style.width = Math.round(md.sent / md.total * 100) + '%'; bar.appendChild(fill); sum.appendChild(bar); }
@@ -445,12 +488,12 @@
       var c = add(el('div', null, 'card doc-part'), el('h2', (i + 1) + '. ' + it.item_name + (it.item_code ? ' · ' + it.item_code : '')),
                   el('div', [it.product_name, it.vendor_text, R[it.reason], 'แบบ: ' + it.template_name].filter(Boolean).join(' · '), 'muted'));
       if (!it.fda_ok) c.appendChild(el('div', 'ยังไม่ได้ยืนยันเลขทะเบียน อย. / เอกสารรับรองความปลอดภัยของตัวอย่าง', 'note-warn'));
-      var t = el('table', null, 'stack'), heads = ['หน่วยงาน', 'จำนวน', 'ผู้ประเมิน', 'คะแนน (ร้อยละ)', ''], hr = el('tr');
+      var t = el('table', null, 'stack'), heads = ['หน่วยงาน', 'จำนวน', 'ใบประเมิน', 'คะแนน (ร้อยละ)', ''], hr = el('tr');
       heads.forEach(function (h) { hr.appendChild(el('th', h)); }); add(t, add(el('thead'), hr));
       var tb = el('tbody');
       it.units.forEach(function (u) {
-        var state = u.evaluated >= max ? el('span', u.evaluated + '/' + max, 'chip ok') : u.overdue ? el('span', 'เลยกำหนด ' + u.evaluated + '/' + max, 'chip bad') : el('span', u.evaluated + '/' + max, 'chip');
-        var link = u.evaluated || d.status === 'OPEN' ? el('a', d.status === 'OPEN' && u.evaluated < max ? 'ดู/บันทึกแทน' : 'ดูใบ', '', { href: '#/evalform/' + encodeURIComponent(u.assignment_id) }) : null;
+        var state = u.evaluated ? el('span', u.evaluated + ' ใบ', 'chip ok') : u.overdue ? el('span', 'เลยกำหนด', 'chip bad') : el('span', 'รอประเมิน', 'chip');
+        var link = u.evaluated || d.status === 'OPEN' ? el('a', d.status === 'OPEN' ? 'ดู/บันทึกแทน' : 'ดูใบ', '', { href: '#/evalform/' + encodeURIComponent(u.assignment_id) }) : null;
         var tr = add(el('tr'), el('td', u.department_name), el('td', u.qty === null ? '-' : String(u.qty)), add(el('td'), state), el('td', u.score && u.score.n ? pct(u.score.pct) : '-'), add(el('td'), link));
         [].forEach.call(tr.children, function (td, k) { if (heads[k]) td.setAttribute('data-label', heads[k]); });
         tb.appendChild(tr);
@@ -479,40 +522,39 @@
     });
   }
   function paper(d, md, it) {
-    var T = A.thaiDigits, R = C().M2_REASON, p = el('article', null, 'paper evalpaper', { 'aria-label': 'รายงานผลการประเมินสำหรับพิมพ์' });
+    var R = C().M2_REASON, p = el('article', null, 'paper evalpaper', { 'aria-label': 'รายงานผลการประเมินสำหรับพิมพ์' });
     function line(label, value) { return add(el('p', null, 'p-line'), document.createTextNode(label + ' '), el('span', value || '-', 'fill grow')); }
     add(p, el('h1', 'รายงานผลการประเมินวัสดุการแพทย์', 'p-title'), el('p', 'โรงพยาบาลอุดรธานี งานพัสดุ หมวดวัสดุการแพทย์', 'p-center'),
-        line('เลขที่รอบ', T(d.doc_no)), line('รหัสและชื่อวัสดุ', (it.item_code ? T(it.item_code) + ' ' : '') + it.item_name),
+        line('เลขที่รอบ', d.doc_no), line('รหัสและชื่อวัสดุ', (it.item_code ? it.item_code + ' ' : '') + it.item_name),
         line('ชื่อผลิตภัณฑ์', it.product_name), line('ผู้ขาย', it.vendor_text), line('เหตุที่ประเมิน', R[it.reason]),
-        line('ช่วงประเมิน', (md.opened_at ? A.thaiDate(md.opened_at, false, true) : '') + ' ถึง ' + A.thaiDate(md.due_date, false, true)));
-    var t = el('table', null, 'ptable'), heads = ['ลำดับ', 'หน่วยงาน', 'ผู้ประเมิน (ท่าน)', 'คะแนนเฉลี่ย (ร้อยละ)'];
+        line('ช่วงประเมิน', (md.opened_at ? A.thaiDate(md.opened_at) : '') + ' ถึง ' + A.thaiDate(md.due_date)));
+    var t = el('table', null, 'ptable'), heads = ['ลำดับ', 'หน่วยงาน', 'ใบประเมิน (ใบ)', 'คะแนนเฉลี่ย (ร้อยละ)'];
     add(t, add(el('thead'), heads.reduce(function (tr, h) { tr.appendChild(el('th', h)); return tr; }, el('tr'))));
     var tb = el('tbody');
     it.units.forEach(function (u, i) {
-      var tr = add(el('tr'), el('td', T(i + 1)), el('td', u.department_name));
-      if (u.score && u.score.n) add(tr, el('td', T(u.score.n)), el('td', T(pct(u.score.pct))));
+      var tr = add(el('tr'), el('td', i + 1), el('td', u.department_name));
+      if (u.score && u.score.n) add(tr, el('td', u.score.n), el('td', pct(u.score.pct)));
       else { var td = el('td', 'ไม่ส่งผล'); td.setAttribute('colspan', '2'); tr.appendChild(td); }
       tb.appendChild(tr);
     });
     add(t, tb); p.appendChild(t);
     var o = it.overall;
-    p.appendChild(el('p', o.units ? 'คะแนนรวม (เฉลี่ยร้อยละของ ' + T(o.units) + ' หน่วยงาน น้ำหนักเท่ากัน): ร้อยละ ' + T(pct(o.pct)) : 'ยังไม่มีหน่วยงานส่งผล', 'p-sum'));
+    p.appendChild(el('p', o.units ? 'คะแนนรวม (เฉลี่ยร้อยละของ ' + o.units + ' หน่วยงาน น้ำหนักเท่ากัน): ร้อยละ ' + pct(o.pct) : 'ยังไม่มีหน่วยงานส่งผล', 'p-sum'));
     var ct = el('table', null, 'ptable'), cb = el('tbody');
-    add(ct, add(el('thead'), add(el('tr'), el('th', 'ข้อ'), el('th', 'หัวข้อประเมิน'), el('th', 'เฉลี่ย (เต็ม ๕)'))));
+    add(ct, add(el('thead'), add(el('tr'), el('th', 'ข้อ'), el('th', 'หัวข้อประเมิน'), el('th', 'เฉลี่ย (เต็ม 5)'))));
     it.criteria.forEach(function (q, i) {
-      var v = []; it.units.forEach(function (u) { (u.responses || []).forEach(function (r) { if (typeof r.scores[i] === 'number') v.push(r.scores[i]); }); });
-      var avg = v.length ? Math.round(v.reduce(function (a, b) { return a + b; }, 0) / v.length * 100 + 1e-9) / 100 : null;
-      add(cb, add(el('tr'), el('td', T(i + 1)), el('td', q), el('td', avg === null ? '-' : T(avg.toFixed(2)))));
+      var avg = it.criteria_avg[i];   // คำนวณที่เซิร์ฟเวอร์ ใช้ค่าเดียวกับหนังสือแจ้งผลผู้ขาย
+      add(cb, add(el('tr'), el('td', i + 1), el('td', q), el('td', avg === null ? '-' : avg.toFixed(2))));
     });
     add(ct, cb); p.appendChild(ct);
     var notes = [];
     it.units.forEach(function (u) { (u.responses || []).forEach(function (r) { if (r.suggestion) notes.push(u.department_name + ': ' + r.suggestion); }); });
     if (notes.length) { p.appendChild(el('p', 'ข้อเสนอแนะจากหน่วยงาน', 'p-h')); var ul = el('ul', null, 'p-notes'); notes.forEach(function (n) { ul.appendChild(el('li', n)); }); p.appendChild(ul); }
-    p.appendChild(el('p', 'วิธีคิด: ร้อยละของผู้ประเมิน = คะแนนรวม ÷ (๕ × จำนวนข้อที่ให้คะแนน) × ๑๐๐ · หน่วยงาน = เฉลี่ยผู้ประเมิน · คะแนนรวม = เฉลี่ยหน่วยงาน', 'p-crit'));
+    ['วิธีคิด: ร้อยละของใบประเมิน = คะแนนรวม ÷ (5 × จำนวนข้อที่ให้คะแนน) × 100', 'หน่วยงาน = เฉลี่ยใบประเมินของหน่วยงาน', 'คะแนนรวมและรายหัวข้อ = เฉลี่ยทุกหน่วยงานเท่ากัน'].forEach(function (x) { p.appendChild(el('p', x, 'p-crit')); });
     p.appendChild(el('p', 'หมายเหตุ : ผลการประเมินเป็นคะแนนประกอบการพิจารณาของคณะกรรมการ ไม่ใช่เกณฑ์ผ่าน/ไม่ผ่าน', 'p-note'));
     function sig(role) { return add(el('div', null, 'sig'), el('div', 'ลงชื่อ ' + '.'.repeat(30)), el('div', '( ' + '.'.repeat(28) + ' )'), el('div', role, 'role')); }
     p.appendChild(add(el('div', null, 'sigs'), sig('ผู้จัดทำ'), sig('ผู้ตรวจสอบ')));
-    p.appendChild(el('p', 'เลขที่เอกสารระบบ ' + T(d.doc_no) + (d.status === 'OPEN' ? ' · รอบยังไม่ปิด' : ''), 'p-sys'));
+    p.appendChild(el('p', 'เลขที่เอกสารระบบ ' + d.doc_no + (d.status === 'OPEN' ? ' · รอบยังไม่ปิด' : ''), 'p-sys'));
     return p;
   }
 
@@ -531,7 +573,7 @@
       clear(out); out.className = 'card';
       var list = shown(); add(out, el('div', 'พบ ' + list.length + ' รายการ', 'muted'));
       if (!list.length) return;
-      var t = el('table', null, 'stack'), H = ['เลขที่รอบ', 'วัสดุการแพทย์', 'ผลิตภัณฑ์/ผู้ขาย', 'หน่วยงานที่ส่งผล', 'ผู้ประเมิน', 'คะแนน (ร้อยละ)'], hr = el('tr');
+      var t = el('table', null, 'stack'), H = ['เลขที่รอบ', 'วัสดุการแพทย์', 'ผลิตภัณฑ์/ผู้ขาย', 'หน่วยงานที่ส่งผล', 'ใบประเมิน', 'คะแนน (ร้อยละ)'], hr = el('tr');
       H.forEach(function (h) { hr.appendChild(el('th', h)); }); add(t, add(el('thead'), hr));
       var tb = el('tbody');
       list.forEach(function (r) {
@@ -548,16 +590,16 @@
       if (!data) return;
       guard(xl, function () {
         var keep = {}; shown().forEach(function (s) { keep[s.doc_no + '|' + s.item_name] = true; });
-        var s1 = [['เลขที่รอบ', 'สถานะ', 'วันที่ส่งให้ประเมิน', 'รหัสวัสดุ', 'วัสดุการแพทย์', 'ผลิตภัณฑ์', 'ผู้ขาย', 'แบบประเมิน', 'หน่วยงานที่ส่ง', 'หน่วยงานทั้งหมด', 'ผู้ประเมิน (ท่าน)', 'คะแนนรวม (ร้อยละ)']]
+        var s1 = [['เลขที่รอบ', 'สถานะ', 'วันที่ส่งให้ประเมิน', 'รหัสวัสดุ', 'วัสดุการแพทย์', 'ผลิตภัณฑ์', 'ผู้ขาย', 'แบบประเมิน', 'หน่วยงานที่ส่ง', 'หน่วยงานทั้งหมด', 'ใบประเมิน (ใบ)', 'คะแนนรวม (ร้อยละ)']]
           .concat(shown().map(function (r) { return [r.doc_no, r.status === 'CLOSED' ? 'ปิดรอบแล้ว' : 'กำลังประเมิน', X.m3.thaiDay(r.opened_at), r.item_code || '', r.item_name, r.product_name || '', r.vendor, r.template, r.units_sent, r.units_total, r.evaluators, r.pct]; }));
         var maxC = data.detail.reduce(function (m, x) { return Math.max(m, x.criteria.length); }, 0), ch = [];
         for (var i = 0; i < maxC; i++) ch.push('ข้อ ' + (i + 1));
-        var s2 = [['เลขที่รอบ', 'วัสดุการแพทย์', 'ผู้ขาย', 'หน่วยงาน', 'ผู้ประเมิน', 'ตำแหน่ง', 'ส่งเมื่อ', 'พัสดุบันทึกแทน', 'จำนวนข้อที่ให้คะแนน', 'คะแนนรวม', 'ร้อยละ'].concat(ch, ['ข้อเสนอแนะ'])]
+        var s2 = [['เลขที่รอบ', 'วัสดุการแพทย์', 'ผู้ขาย', 'หน่วยงาน', 'ใบที่', 'ตำแหน่ง', 'ส่งเมื่อ', 'พัสดุบันทึกแทน', 'จำนวนข้อที่ให้คะแนน', 'คะแนนรวม', 'ร้อยละ'].concat(ch, ['ข้อเสนอแนะ'])]
           .concat(data.detail.filter(function (x) { return keep[x.doc_no + '|' + x.item_name]; }).map(function (x) {
             var sc = []; for (var j = 0; j < maxC; j++) sc.push(j < x.scores.length ? (x.scores[j] === null ? 'ไม่ได้ใช้' : x.scores[j]) : '');
-            return [x.doc_no, x.item_name, x.vendor, x.department, x.evaluator, x.position, X.m3.thaiDay(x.submitted_at), x.on_behalf ? 'ใช่' : '', x.n, x.sum, x.pct].concat(sc, [x.suggestion]);
+            return [x.doc_no, x.item_name, x.vendor, x.department, x.seq, x.position, X.m3.thaiDay(x.submitted_at), x.on_behalf ? 'ใช่' : '', x.n, x.sum, x.pct].concat(sc, [x.suggestion]);
           }));
-        return X.m3.exportXlsx('ผลประเมินวัสดุการแพทย์-' + X.m3.todayYmd() + '.xlsx', [{ name: 'สรุปรายการ', rows: s1 }, { name: 'รายผู้ประเมิน', rows: s2 }]);
+        return X.m3.exportXlsx('ผลประเมินวัสดุการแพทย์-' + X.m3.todayYmd() + '.xlsx', [{ name: 'สรุปรายการ', rows: s1 }, { name: 'รายใบประเมิน', rows: s2 }]);
       });
     });
   }
