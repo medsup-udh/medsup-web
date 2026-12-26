@@ -334,7 +334,7 @@
 
   /* คำอธิบายก่อนเลือกเมนู: ขอซื้อในแผน vs ขอซื้อนอกแผน */
   function menuGuide(cur) {
-    var d = el('details', null, 'route56 guide56'); d.open = true;
+    var d = el('details', null, 'route56 guide56'); d.open = cur !== 'M5';   // นอกแผน: พับไว้ให้ฟอร์มสั้นลง กดเปิดอ่านได้
     d.appendChild(el('summary', 'เลือกเมนูให้ถูก: ขอซื้อในแผน หรือ ขอซื้อนอกแผน'));
     var g = el('div', null, 'g2-56');
     function col(key, title, when, need, out) {
@@ -357,8 +357,8 @@
     ['หัวหน้ากลุ่มงานลงนาม', 'บนเอกสารที่พิมพ์จากระบบ (ไม่ต้องกดในระบบ)'],
     ['กลุ่มงานยุทธศาสตร์และแผนงานโครงการ', 'ส่งต่อพัสดุ ระบุ "นำเข้าคณะกรรมการเวชภัณฑ์มิใช่ยา"'],
     ['กลุ่มงานพัสดุรับเรื่อง', 'นำเข้าคณะกรรมการเวชภัณฑ์มิใช่ยา'],
-    ['คณะกรรมการพิจารณา', 'หน่วยงานที่ขอชี้แจงเหตุผลในกลุ่ม LINE'],
-    ['อนุมัติ', 'ผู้แทนคณะกรรมการลงนาม แล้วพัสดุจัดซื้อตามกระบวนการ']
+    ['คณะกรรมการพิจารณา', 'ดูรายการและลงความเห็นในระบบได้ หน่วยงานที่ขอชี้แจงเหตุผลในกลุ่ม LINE'],
+    ['อนุมัติ', 'คณะกรรมการเวชภัณฑ์มิใช่ยาลงนามความเห็น แล้วพัสดุจัดซื้อตามกระบวนการ']
   ];
   function routeGuide(open) {
     var d = el('details', null, 'route56'); if (open) d.open = true;
@@ -389,7 +389,7 @@
       items.forEach(function (it) { var o = document.createElement('option'); o.value = it.code + ' ' + it.name; dl.appendChild(o); });
       view.appendChild(dl);
 
-      var form = el('form', null, 'card m1form', { novalidate: 'novalidate', autocomplete: 'off' });
+      var form = el('form', null, 'card m1form oop56', { novalidate: 'novalidate', autocomplete: 'off' });
       form.appendChild(redFlag()); if (!docId) form.appendChild(menuGuide('M5')); form.appendChild(routeGuide(false));
       var phone = input('tel', { maxlength: '50', inputmode: 'tel' }); phone.value = (cur && cur.phone) || store('phone') || '';
       var addStock = check('ขอเพิ่มในรายการเข้าคลังวัสดุการแพทย์ด้วย (ใช้ต่อเนื่อง)', cur && cur.add_to_stock);
@@ -666,7 +666,7 @@
   var detailHook = {
     head: function (acts, d, md) {
       if (md.can_edit) acts.appendChild(el('a', 'แก้ไข', 'btn secondary', { href: '#/' + (d.module === 'M6' ? 'plan' : 'oop') + '/' + encodeURIComponent(d.id) }));
-      if (d.doc_no && d.status !== 'CANCELLED') acts.appendChild(el('a', 'พิมพ์ / PDF', 'btn secondary', { href: '#/purprint/' + encodeURIComponent(d.id) }));
+      if (d.doc_no && d.status !== 'CANCELLED') acts.appendChild(el('a', d.module === 'M5' ? 'พิมพ์ / PDF / Word' : 'พิมพ์ / PDF', 'btn secondary', { href: '#/purprint/' + encodeURIComponent(d.id) }));
     },
     skip: function (a, md) {
       if (a.action === 'EXEC_APPROVE' || a.action === 'EXEC_REJECT') return true;      // ใช้แบบบันทึกผลในกล่องงานพัสดุ
@@ -690,6 +690,7 @@
       var paper = el('div', null, 'pages56');
       paper.appendChild(doc.module === 'M6' ? paperM6(doc, md) : paperM5(doc, md));
       var sheet = committeeSheet(doc, md); if (sheet) paper.appendChild(sheet);
+      var sheet2 = doc.module === 'M5' && X.m5c ? X.m5c.sheet(doc, md) : null; if (sheet2) paper.appendChild(sheet2);   // ความเห็นกรรมการ (เฉพาะผู้มีสิทธิ์เห็น)
       var ed = el('button', 'แก้ไขข้อความ', 'secondary', { type: 'button', 'aria-pressed': 'false' });
       ed.addEventListener('click', function () {
         var on = paper.getAttribute('contenteditable') !== 'true';
@@ -697,7 +698,7 @@
         ed.textContent = on ? 'เสร็จสิ้นการแก้ไข' : 'แก้ไขข้อความ'; ed.setAttribute('aria-pressed', String(on));
       });
       var reset = el('button', 'คืนค่าเดิม', 'secondary', { type: 'button' }); reset.addEventListener('click', function () { location.reload(); });
-      add(bar, pr, ed, reset, el('div', 'เอกสารนี้ต้องพิมพ์แนบต้นเรื่องการจัดซื้อ · แก้ข้อความหรือกด × ลบช่องลงนามที่ไม่ใช้ได้ก่อนพิมพ์ (ไม่บันทึกในระบบ)', 'muted'));
+      add(bar, pr, doc.module === 'M5' && X.wordBtn ? X.wordBtn(paper, 'ขอซื้อนอกแผน ' + doc.doc_no + '.docx') : null, ed, reset, el('div', 'เอกสารนี้ต้องพิมพ์แนบต้นเรื่องการจัดซื้อ · แก้ข้อความหรือกด × ลบช่องลงนามที่ไม่ใช้ได้ก่อนพิมพ์ (ไม่บันทึกในระบบ)', 'muted'));
       view.appendChild(bar);
       view.appendChild(paper);
       (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(function () { fitLines(paper); });
@@ -833,6 +834,7 @@
 
   /* ท้ายกระดาษ: หน่วยงานเต็ม · วันที่ยื่นทุกครั้ง/ตีกลับ · วันที่อนุมัติ (คณะกรรมการเวชภัณฑ์มิใช่ยา) หรือพัสดุรับ */
   /* ท้ายกระดาษ = หมายเหตุแยกบรรทัดด้วยดอกจัน · เลขที่ระบบมุมขวาล่าง */
+  function bkkTime(iso) { return new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)).replace(':', '.'); }
   function footerDates(doc, d, memo) {
     var f = el('div', null, 'p-foot'), fmt = function (iso) { return th(thaiDay(iso)); };
     var sub = (d.history || []).filter(function (h) { return h.action !== 'RECEIVE'; })
@@ -842,7 +844,8 @@
     add(f, el('div', '*  หน่วยงานที่ขอ: ' + (d.department_name || '-')),
         el('div', 'ผู้จัดทำ: ' + ((d.preparer && d.preparer.name) || '-') + '   โทร ' + th(d.phone || '-'), 'f-in'),
         el('div', 'วันที่ยื่น: ' + (sub.join(' · ') || '-'), 'f-in'),
-        el('div', '** กลุ่มงานพัสดุ หมวดวัสดุการแพทย์ ลงรับ วันที่ ' + (rec ? fmt(rec.at) : '.'.repeat(30))));
+        el('div', '** กลุ่มงานพัสดุ หมวดวัสดุการแพทย์ ลงรับ ' + (memo ? 'เลขที่ ' + '.'.repeat(16) + ' ' : '') + 'วันที่ ' + (rec ? fmt(rec.at) : '.'.repeat(30)) +
+          (memo ? ' เวลา ' + (rec ? th(bkkTime(rec.at)) : '.'.repeat(12)) + ' น.' : '')));   // เลขที่รับ พัสดุเขียนบนกระดาษ
     if (memo) f.appendChild(el('div', '*** ความเห็นของคณะกรรมการเวชภัณฑ์มิใช่ยา ลงวันที่ ' + (d.exec_date ? th(ymdThai(d.exec_date)) : '.'.repeat(30))));
     f.appendChild(el('div', '**** เลขที่เอกสารในระบบ ' + th(doc.doc_no) + '   พิมพ์ ' + th(X.fmtDate(new Date().toISOString()))));
     return f;
@@ -887,7 +890,7 @@
     var b1 = msig(sp, ['หัวหน้ากลุ่มงานพัสดุ'], { edit: true, title: 'ความเห็นกลุ่มงานพัสดุ',
       above: (d.officer_opinion ? [el('div', d.officer_opinion, 'm-note m-op')] : []).concat([asg]) });
     var b2 = msig(null, ['คณะกรรมการเวชภัณฑ์มิใช่ยา'], { title: 'ความเห็นคณะกรรมการเวชภัณฑ์มิใช่ยา',
-      above: [el('div', '☐ เห็นควรอนุมัติ   ☐ ไม่เห็นควรอนุมัติ', 'm-note')] });
+      above: [el('div', '☐ เห็นควรอนุมัติ   ☐ ไม่เห็นควรอนุมัติ', 'm-note')].concat(X.m5c && X.m5c.memoLine(md) ? [el('div', X.m5c.memoLine(md), 'm-note')] : []) });
     // แหล่งเงิน: กลุ่มงานยุทธศาสตร์และแผนงานโครงการเป็นผู้กำหนด
     var b3 = msig(null, ['รองผู้อำนวยการด้านยุทธศาสตร์และแผนงานโครงการ'], { title: 'ความเห็นรองผู้อำนวยการ',
       above: [el('div', 'แหล่งเงิน ' + (d.funding_source || '.'.repeat(30)), 'm-note')] });
@@ -1068,6 +1071,8 @@
     return c;
   }
 
+  X.m56 = { money: money, qtyText: qtyText, thaiDay: thaiDay, fieldBox: fieldBox, paperEl: paperEl, shortDept: shortDept, exportXlsx: exportXlsx };   // ใช้ใน m5c.js
+
   /* ---------- ลงทะเบียนหน้า ---------- */
   var at = X.pages.map(function (p) { return p.path; }).indexOf('documents');
   X.pages.splice(at < 0 ? X.pages.length : at, 0,
@@ -1078,6 +1083,7 @@
 
   var css = '.n56{width:7em}.t56 td{vertical-align:top}.hits56{display:flex;flex-direction:column;gap:4px;margin:6px 0}.hits56 .hit{text-align:left;white-space:normal}' +
             '.flag56{background:#fde8e8;color:#9b1c1c;border:1px solid #f5b5b5;border-left:6px solid #c81e1e;border-radius:10px;padding:10px 12px;margin:8px 0;font-weight:600}' +
+            '.oop56 fieldset.sec{padding:8px 0 14px}.oop56 legend{font-size:18px}.oop56 .f{margin-bottom:14px}.oop56 fieldset .actions{position:static;border-top:0;padding:4px 0}.oop56 .itemcard{padding:12px 14px;margin:10px 0}.oop56 .lbl-sm{margin-top:8px}' +
             '.warn56{color:var(--bad,#b42318);font-size:13px}.p-sum56{font-weight:700;margin-top:8px}.cset{margin:8px 0}.cset .mrow input{flex:1}td.num{text-align:right}' +
             '.paper56{font-family:"TH Sarabun New","TH SarabunPSK",sans-serif}.paper56.th16{font-size:16pt;line-height:1.35}.paper56.th16 table.ptable{font-size:14pt}.paper56 table.ptable td.num{white-space:nowrap}.paper56 table.ptable th,.paper56 table.ptable td{padding:2px 4px}' +
             '.paper56 .sigs56{display:grid;grid-template-columns:1fr 1fr;gap:12px 28px;margin-top:18px;page-break-inside:avoid}.paper56 .sigs56 .sig{line-height:1.6;text-align:center}' +
@@ -1095,7 +1101,7 @@
             '.memo56 .m-para,.memo56 .m-item{text-indent:2.5cm;margin:3px 0;text-align:left}.memo56 .m-total{font-weight:400}.memo56 .m-sub .p-h{padding-left:2.5cm;margin:3px 0}.memo56 .m-sub .p-lead{padding-left:3.2cm;text-indent:0;margin:0}' +
             '.memo56 .mgrid{display:grid;gap:8px 18px;margin-top:16px;page-break-inside:avoid}.memo56 .mgrid1{grid-template-columns:minmax(0,60%);justify-content:center}.memo56 .mgrid2{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.memo56 .mgrid3{grid-template-columns:repeat(3,1fr)}' +
             '.memo56 .msig{text-align:center;line-height:1.35;display:flex;flex-direction:column}.memo56 .msig .msig-space{margin-top:auto;min-height:1.6em}.memo56 .m-note{text-align:left;overflow-wrap:anywhere}' +
-            '.memo56 .m-etitle{text-align:left;font-weight:700}.memo56 .m-endorse{margin-top:10px;gap:10px 28px}.memo56 .m-endorse .msig{font-size:.9em}' +
+            '.memo56 .m-etitle{text-align:left;font-weight:700}.memo56 .m-endorse{margin-top:4px;padding-top:6px;gap:10px 28px}.memo56 .m-endorse .msig{font-size:.9em}' +
             '@font-face{font-family:"TH Sarabun New";src:local("TH Sarabun New"),url("vendor/fonts/THSarabunNew.woff") format("woff");font-weight:400}' +
             '@font-face{font-family:"TH Sarabun New";src:local("TH Sarabun New Bold"),url("vendor/fonts/THSarabunNew-Bold.woff") format("woff");font-weight:700}' +
             '.memo56 .m-sub2{padding-left:3cm;margin:0}' +
