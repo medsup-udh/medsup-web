@@ -12,6 +12,8 @@
   ['unit.password.change'].forEach(function (a) { X.WRITE_ACTIONS.push(a); });
   var MUST = 'medsup.unit_must_change';
   function must(v) { try { if (v === undefined) return sessionStorage.getItem(MUST) === '1'; if (v) sessionStorage.setItem(MUST, '1'); else sessionStorage.removeItem(MUST); } catch (e) { return false; } }
+  // รหัสที่ได้รับครั้งแรกสั้นกว่า 8 ตัว ไม่แยกตัวใหญ่เล็ก · รหัสที่หน่วยงานตั้งเอง (8 ตัวขึ้นไป) ส่งตามที่พิมพ์
+  function givenPw(v) { var t = v.trim(); return t.length < 8 ? t.toLowerCase() : v; }
   function pwInput(id, auto) { return el('input', null, '', { type: 'password', id: id, maxlength: '100', autocomplete: auto }); }
   function showToggle(inputs) {
     var c = el('input', null, '', { type: 'checkbox' }), l = add(el('label', null, 'check'), c, document.createTextNode(' แสดงรหัสผ่าน'));
@@ -34,7 +36,7 @@
       if (!u.value.trim() || !p.value) { msg.textContent = 'กรอกชื่อผู้ใช้และรหัสผ่าน'; msg.className = 'fail'; return; }
       msg.textContent = 'กำลังตรวจสอบ...'; msg.className = '';
       guard(go, function () {
-        return callApi('auth.unit_login', { username: u.value.trim(), password: p.value }).then(function (r) {
+        return callApi('auth.unit_login', { username: u.value.trim(), password: givenPw(p.value) }).then(function (r) {
           if (!r.ok) {
             msg.textContent = r.fields && r.fields.password === 'locked' ? X.FIELD_MSG.locked : 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง'; msg.className = 'fail';
             p.value = ''; p.focus(); return;
@@ -65,7 +67,7 @@
       if (!o.value || !n1.value) { e.textContent = 'กรอกให้ครบ'; return; }
       if (n1.value !== n2.value) { e.textContent = 'รหัสใหม่สองช่องไม่ตรงกัน'; n2.focus(); return; }
       guard(b, function () {
-        return callApi('unit.password.change', { old_password: o.value, new_password: n1.value }).then(function (r) {
+        return callApi('unit.password.change', { old_password: givenPw(o.value), new_password: n1.value }).then(function (r) {
           if (!r.ok) { e.textContent = r.fields ? Object.keys(r.fields).map(function (k) { return (X.FIELD_LABEL[k] || k) + ': ' + (X.FIELD_MSG[r.fields[k]] || r.fields[k]); }).join(' · ') : X.errText(r); return; }
           must(false); o.value = n1.value = n2.value = ''; toast('เปลี่ยนรหัสผ่านแล้ว'); location.hash = '#/';
         });
