@@ -37,7 +37,8 @@
   function pageEval(view, args, alive) {
     var top = X.pageTitle(view, 'ประเมินวัสดุ');
     if (X.hasRole('OFFICER')) add(top, add(el('div', null, 'actions'), el('a', '+ สร้างรอบประเมิน', 'btn', { href: '#/round/new' }),
-      el('a', 'ผลประเมินย้อนหลัง', 'btn secondary', { href: '#/evalresults' }), el('a', 'แบบประเมิน', 'btn secondary', { href: '#/templates' })));
+      el('a', 'ผลประเมินย้อนหลัง', 'btn secondary', { href: '#/evalresults' }), el('a', 'ประวัติเดิม', 'btn secondary', { href: '#/evalhistory' }), el('a', 'แบบประเมิน', 'btn secondary', { href: '#/templates' })));
+    else add(top, add(el('div', null, 'actions'), el('a', 'ประวัติเดิม', 'btn secondary', { href: '#/evalhistory' })));
     var tc = add(el('div', null, 'card'), el('h2', 'งานประเมินของหน่วยงาน')), tbox = el('div', 'กำลังโหลด...', 'muted');
     tc.appendChild(tbox); view.appendChild(tc);
     var me = X.me();
@@ -604,8 +605,95 @@
     });
   }
 
+  /* ---------- ประวัติการประเมินเดิม (แบบกระดาษ) ดูได้อย่างเดียว ---------- */
+  function pageHistory(view, args, alive) {
+    var NONE = 'ไม่ได้กรอก';
+    var card = X.pageTitle(view, 'ประวัติการประเมินเดิม', 'คัดจากแบบประเมินกระดาษ ปี 2568 ดูได้อย่าง\u2060เดียว ไม่รวมกับผลประเมินรอบใหม่');
+    var item = el('select'), dept = el('select'), xl = el('button', 'ส่งออก Excel', '', { type: 'button' }), count = el('span', 'กำลังโหลด...', 'muted');
+    var deptBox = X.m3.fieldBox('หน่วยงาน', dept); xl.disabled = true;
+    add(card, add(el('div', null, 'filters'), X.m3.fieldBox('รายการวัสดุ', item), deptBox), add(el('div', null, 'actions'), xl, count));
+    var out = el('div'), det = el('div'); add(view, out, det);
+    var data = null;
+    // ชื่อย่อในวงเล็บอ่านง่ายกว่าชื่อเต็มที่ขึ้นต้นด้วยกลุ่มงาน · Excel ใช้ชื่อเต็ม
+    function unitOf(r) { var m = /^[^(]*\((.*)\)\s*$/.exec(r.department_name || ''); return m ? m[1] : (r.department_name || r.unit_text || NONE); }
+    function itemOf(r) { return r.item_code + ' ' + r.item_name; }
+    function uniq(fn) { var s = {}; data.rows.forEach(function (r) { s[fn(r)] = true; }); return Object.keys(s).sort(function (a, b) { return a.localeCompare(b, 'th'); }); }
+    function fill(sel, all, list) { sel.appendChild(el('option', all, '', { value: '' })); list.forEach(function (v) { sel.appendChild(el('option', v, '', { value: v })); }); }
+    function shown() { return data.rows.filter(function (r) { return (!item.value || itemOf(r) === item.value) && (!dept.value || unitOf(r) === dept.value); }); }
+    function mean(list) { var v = list.filter(function (r) { return r.n > 0; }); return v.length ? v.reduce(function (a, r) { return a + r.sum / r.n; }, 0) / v.length : null; }
+    function fix(x) { return x === null ? '-' : x.toFixed(2); }
+    function groups() {
+      var g = {}, order = [];
+      shown().forEach(function (r) {
+        var k = JSON.stringify([itemOf(r), r.company, unitOf(r), r.eval_month]);
+        if (!g[k]) { g[k] = { item: itemOf(r), company: r.company || NONE, unit: unitOf(r), month: r.eval_month || NONE, rows: [] }; order.push(g[k]); }
+        g[k].rows.push(r);
+      });
+      return order.sort(function (a, b) { return a.item.localeCompare(b.item, 'th') || a.company.localeCompare(b.company, 'th') || a.unit.localeCompare(b.unit, 'th'); });
+    }
+    function table(heads, rows) {
+      var t = el('table', null, 'stack'), hr = el('tr'), tb = el('tbody');
+      heads.forEach(function (h) { hr.appendChild(el('th', h)); });
+      rows.forEach(function (cells) {
+        var tr = el('tr');
+        cells.forEach(function (v, i) { var td = el('td', null, '', { 'data-label': heads[i] }); if (v && v.nodeType) td.appendChild(v); else td.textContent = String(v); tr.appendChild(td); });
+        tb.appendChild(tr);
+      });
+      return add(el('div', null, 'scroll'), add(t, add(el('thead'), hr), tb));
+    }
+    function openGroup(g) {
+      clear(det);
+      var c = add(el('div', null, 'card'), el('h2', 'รายละเอียดแบบประเมิน'), el('div', g.item, 'muted'));
+      g.rows.forEach(function (r, i) {
+        var d = el('details', null, 'reply'), kv = el('dl', null, 'kv'); if (g.rows.length === 1) d.open = true;
+        add(d, el('summary', 'แบบที่ ' + (i + 1) + ' · ' + (r.position || 'ไม่ได้กรอกตำแหน่ง') + ' · เฉลี่ย ' + fix(r.avg)));
+        [['วันที่ประเมิน', r.eval_date || r.eval_month], ['หน่วยงาน', unitOf(r)], ['ตำแหน่งผู้ประเมิน', r.position], ['ผลิตภัณฑ์', r.product_name], ['บริษัท', r.company_text]]
+          .concat(r.note ? [['หมายเหตุการคัดข้อมูล', r.note]] : []).forEach(function (x) { add(kv, el('dt', x[0]), el('dd', x[1] || NONE)); });
+        add(d, kv, table(['หัวข้อประเมินเดิม', 'คะแนน'], data.criteria[r.criteria_set].map(function (q, j) { return [(j + 1) + '. ' + q, r.scores[j] === null ? 'ไม่มีคะแนน' : r.scores[j]]; })),
+            el('p', 'คะแนนเฉลี่ย ' + fix(r.avg) + ' จาก 5', 'ok'));
+        if (r.suggestion) { add(d, el('b', 'ข้อเสนอแนะ')); r.suggestion.split(' / ').forEach(function (s) { d.appendChild(el('div', s)); }); }
+        c.appendChild(d);
+      });
+      det.appendChild(c); c.scrollIntoView({ block: 'start' });
+    }
+    function render() {
+      clear(out); clear(det);
+      var n = shown().length; count.textContent = 'พบ ' + n + ' แบบประเมิน'; xl.disabled = !n;
+      if (!n) return;
+      var one = !!item.value, H = (one ? [] : ['รายการวัสดุ']).concat(['บริษัท/ยี่ห้อ', 'หน่วยงาน', 'เดือน', 'จำนวนแบบ', 'เฉลี่ย (เต็ม 5)', 'รายละเอียด']);
+      var c = add(el('div', null, 'card'), el('h2', 'ผลตามบริษัทและหน่วยงาน'));
+      c.appendChild(table(H, groups().map(function (g) {
+        var b = el('button', 'เปิดดู', 'secondary', { type: 'button' }); b.addEventListener('click', function () { openGroup(g); });
+        return (one ? [] : [g.item]).concat([g.company, g.unit, g.month, g.rows.length, el('b', fix(mean(g.rows))), b]);
+      })));
+      out.appendChild(c);
+    }
+    item.addEventListener('change', render); dept.addEventListener('change', function () { render(); });
+    callApi('m2.history', {}).then(function (r) {
+      if (!alive()) return;
+      if (!r.ok) { count.textContent = X.errText(r); count.className = 'fail'; return; }
+      data = r.data; fill(item, 'ทุกรายการ', uniq(itemOf)); fill(dept, 'ทุกหน่วยงาน', uniq(unitOf));
+      if (!data.officer) deptBox.style.display = 'none';
+      render();
+    });
+    xl.addEventListener('click', function () {
+      if (!data) return;
+      guard(xl, function () {
+        var list = shown(), off = data.officer, r2 = function (x) { return x === null ? '' : Math.round(x * 100) / 100; };
+        var s1 = [['รายการวัสดุ', 'บริษัท/ยี่ห้อ', 'หน่วยงาน', 'เดือน', 'จำนวนแบบ', 'เฉลี่ย (เต็ม 5)']].concat(groups().map(function (g) { return [g.item, g.company, g.unit, g.month, g.rows.length, r2(mean(g.rows))]; }),
+          [['รวม', '', '', '', list.length, r2(mean(list))]]);
+        var s2 = [['รหัสอ้างอิง', 'วันที่ประเมิน', 'เดือน', 'รหัสวัสดุ', 'รายการวัสดุ', 'หน่วยงาน (ตามแบบ)', 'หน่วยงาน (ทะเบียน)', 'ตำแหน่ง', 'ผลิตภัณฑ์', 'บริษัท (ตามแบบ)', 'บริษัท/ยี่ห้อ', 'จำนวนข้อที่มีคะแนน', 'คะแนนรวม', 'เฉลี่ย (เต็ม 5)', 'ร้อยละ', 'ข้อเสนอแนะ'].concat(off ? ['หมายเหตุการคัดข้อมูล', 'ไฟล์ต้นฉบับ', 'หน้า'] : [])]
+          .concat(list.map(function (r) { return [r.ref, r.eval_date || '', r.eval_month || '', r.item_code, r.item_name, r.unit_text || '', r.department_name || '', r.position || '', r.product_name || '', r.company_text || '', r.company || '', r.n, r.sum, r.avg === null ? '' : r.avg, r.pct === null ? '' : r.pct, r.suggestion || ''].concat(off ? [r.note || '', r.source_file, r.source_page] : []); }));
+        var s3 = [['รหัสอ้างอิง', 'รายการวัสดุ', 'หน่วยงาน', 'บริษัท/ยี่ห้อ', 'ข้อ', 'หัวข้อประเมินเดิม', 'คะแนน']];
+        list.forEach(function (r) { data.criteria[r.criteria_set].forEach(function (q, j) { s3.push([r.ref, r.item_name, r.department_name || r.unit_text || '', r.company || '', j + 1, q, r.scores[j] === null ? '' : r.scores[j]]); }); });
+        return X.m3.exportXlsx('ประวัติการประเมินเดิม-' + X.m3.todayYmd() + '.xlsx', [{ name: 'สรุป', rows: s1 }, { name: 'รายแบบประเมิน', rows: s2 }, { name: 'คะแนนรายข้อ', rows: s3 }]);
+      });
+    });
+  }
+
   X.m3eval = { unitPicker: unitPicker };   // ใช้ร่วมกับหน้าคำขอผู้ขาย (m3vendor.js)
   replacePage('eval', pageEval); replacePage('evalform', pageEvalForm); replacePage('round', pageRoundEdit); replacePage('evalprint', pageEvalPrint);
   var at = X.pages.map(function (p) { return p.path; }).indexOf('documents');
-  X.pages.splice(at < 0 ? X.pages.length : at, 0, { path: 'evalresults', label: 'ผลประเมิน', nav: false, roles: ['OFFICER'], render: pageResults });
+  X.pages.splice(at < 0 ? X.pages.length : at, 0, { path: 'evalresults', label: 'ผลประเมิน', nav: false, roles: ['OFFICER'], render: pageResults },
+    { path: 'evalhistory', label: 'ประวัติเดิม', nav: false, roles: ['USER', 'OFFICER'], render: pageHistory });
 });

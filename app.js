@@ -889,7 +889,7 @@
   function pageReportForm(view, args, alive) {
     var docId = args[0] ? decodeURIComponent(args[0]) : null;
     var top = pageTitle(view, docId ? 'แก้ไขรายงานปัญหา' : 'แจ้งปัญหาวัสดุการแพทย์', 'ช่องที่มี * ต้องกรอกก่อนส่ง');
-    if (!docId) formDownload(top, 'M1');
+    if (!docId) { formDownload(top, 'M1'); add(top, add(el('div', null, 'actions'), el('a', 'ประวัติเดิม', 'btn secondary', { href: '#/problemhistory' }))); }
     var box = loading(view);
     var loads = [loadMaster('departments'), loadMaster('items'), loadMaster('vendors')];
     if (docId) loads.push(callApi('documents.get', { id: docId }));

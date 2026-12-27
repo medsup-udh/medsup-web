@@ -165,7 +165,7 @@
     var from = el('input', null, '', { type: 'date' }), to = el('input', null, '', { type: 'date' }), st = el('select'), q = el('input', null, '', { type: 'search', placeholder: 'ค้นหา วัสดุ ผู้ขาย สาเหตุ' });
     [['ALL', 'ทุกสถานะ'], ['OPEN', 'ยังไม่ปิดงาน'], ['COMPLETED', 'ปิดงานแล้ว']].forEach(function (o) { st.appendChild(el('option', o[1], '', { value: o[0] })); });
     var load = el('button', 'แสดง', '', { type: 'button' }), xl = el('button', 'ส่งออก Excel', 'secondary', { type: 'button' });
-    add(card, add(el('div', null, 'filters'), fieldBox('ส่งตั้งแต่', from), fieldBox('ถึง', to), fieldBox('สถานะ', st), fieldBox('ค้นหา', q)), add(el('div', null, 'actions'), load, xl));
+    add(card, add(el('div', null, 'filters'), fieldBox('ส่งตั้งแต่', from), fieldBox('ถึง', to), fieldBox('สถานะ', st), fieldBox('ค้นหา', q)), add(el('div', null, 'actions'), load, xl, el('a', 'ประวัติเดิม', 'btn secondary', { href: '#/problemhistory' })));
     var out = el('div'); add(view, out);
     var rows = [];
     function shown() {
@@ -209,6 +209,68 @@
     });
     guard(load, fetchRows);
   }
+  /* ---------- ประวัติแจ้งปัญหาเดิม (ก่อนใช้ระบบ) ดูได้อย่างเดียว ---------- */
+  function pageProblemHistory(view, args, alive) {
+    var NONE = 'ไม่มีข้อมูล', NODATE = 'ไม่ทราบวันที่';
+    var card = X.pageTitle(view, 'ประวัติแจ้งปัญหาเดิม', 'คัดจากใบแจ้งและเอกสารก่อนใช้ระบบ ดูได้อย่าง\u2060เดียว ไม่รวมกับเรื่องในระบบ');
+    var grp = el('select'), dept = el('select'), q = el('input', null, '', { type: 'search', placeholder: 'วัสดุ บริษัท ปัญหา Lot' });
+    var xl = el('button', 'ส่งออก Excel', '', { type: 'button' }), count = el('span', 'กำลังโหลด...', 'muted'), deptBox = fieldBox('หน่วยงาน', dept); xl.disabled = true;
+    add(card, add(el('div', null, 'filters'), fieldBox('กลุ่มวัสดุ', grp), deptBox, fieldBox('ค้นหา', q)), add(el('div', null, 'actions'), xl, count));
+    var out = el('div'); add(view, out);
+    var data = null;
+    // ชื่อย่อในวงเล็บอ่านง่ายกว่าชื่อเต็มที่ขึ้นต้นด้วยกลุ่มงาน · Excel ใช้ชื่อเต็ม
+    function unitOf(r) { var m = /^[^(]*\((.*)\)[^)]*$/.exec(r.department_name || ''); return m ? m[1].trim() : (r.department_name || r.unit_text); }
+    function dayOf(r) { return r.report_date ? thaiDay(r.report_date) : NODATE; }
+    function problems(r) { return [r.problem_1, r.problem_2, r.problem_other].filter(Boolean); }
+    function counts(fn, list) { var s = {}; list.forEach(function (r) { var k = fn(r); s[k] = (s[k] || 0) + 1; }); return Object.keys(s).map(function (k) { return [k, s[k]]; }).sort(function (a, b) { return b[1] - a[1] || a[0].localeCompare(b[0], 'th'); }); }
+    function fill(sel, all, fn) { sel.appendChild(el('option', all, '', { value: '' })); counts(fn, data.rows).forEach(function (x) { sel.appendChild(el('option', x[0] + ' (' + x[1] + ')', '', { value: x[0] })); }); }
+    function shown() {
+      var k = q.value.trim().toLowerCase();
+      return data.rows.filter(function (r) {
+        return (!grp.value || r.item_group === grp.value) && (!dept.value || unitOf(r) === dept.value) &&
+          (!k || [r.item_name, r.vendor, r.lot_no, r.department_name, r.unit_text, r.result].concat(problems(r)).join(' ').toLowerCase().indexOf(k) >= 0);
+      }).sort(function (a, b) { return (b.report_date || '').localeCompare(a.report_date || '') || a.ref.localeCompare(b.ref); });
+    }
+    function render() {
+      clear(out); var list = shown();
+      count.textContent = 'พบ ' + list.length + ' เรื่อง'; xl.disabled = !list.length;
+      if (!list.length) return;
+      var c = el('div', null, 'card');
+      list.forEach(function (r) {
+        var d = el('details', null, 'reply'), kv = el('dl', null, 'kv');
+        add(d, add(el('summary'), el('span', r.item_name), el('div', dayOf(r) + ' · ' + unitOf(r), 'muted'), el('div', r.problem_1, 'muted')));
+        [['วันที่แจ้ง', dayOf(r)], ['หน่วยงาน', r.department_name || r.unit_text], ['โทรศัพท์', r.phone], ['บริษัท/ยี่ห้อ', r.vendor], ['Lot', r.lot_no]].forEach(function (x) { add(kv, el('dt', x[0]), el('dd', x[1] || NONE)); });
+        var pd = el('dd'); problems(r).forEach(function (p, i, a) { pd.appendChild(el('div', (a.length > 1 ? (i + 1) + '. ' : '') + p)); });
+        add(kv, el('dt', 'ปัญหาที่พบ'), pd);
+        [['ข้อเสนอแนะ', r.suggestion], ['ผลการแก้ไข', r.result]].concat(data.officer ? [['ผู้รายงาน', r.reporter]] : [], [['ตำแหน่งผู้รายงาน', r.position], ['ที่มา', r.source_type]],
+          data.officer ? [['ไฟล์ต้นทาง', r.source_file], ['หมายเหตุการคัดข้อมูล', r.note]] : []).forEach(function (x) { add(kv, el('dt', x[0]), el('dd', x[1] || NONE)); });
+        c.appendChild(add(d, kv));
+      });
+      out.appendChild(c);
+    }
+    grp.addEventListener('change', render); dept.addEventListener('change', render); q.addEventListener('input', function () { if (data) render(); });
+    callApi('m1.history', {}).then(function (r) {
+      if (!alive()) return;
+      if (!r.ok) { count.textContent = X.errText(r); count.className = 'fail'; return; }
+      data = r.data; fill(grp, 'ทุกกลุ่ม', function (x) { return x.item_group; }); fill(dept, 'ทุกหน่วยงาน', unitOf);
+      if (!data.officer) deptBox.style.display = 'none';
+      render();
+    });
+    xl.addEventListener('click', function () {
+      if (!data) return;
+      guard(xl, function () {
+        var list = shown(), off = data.officer;
+        var s1 = [['รหัสอ้างอิง', 'วันที่แจ้ง', 'ปีงบประมาณ', 'หน่วยงาน (ตามเอกสาร)', 'หน่วยงาน (ทะเบียน)', 'โทรศัพท์', 'กลุ่มวัสดุ', 'วัสดุการแพทย์', 'บริษัท/ยี่ห้อ', 'Lot', 'ปัญหาข้อ 1', 'ปัญหาข้อ 2', 'ปัญหาอื่นๆ', 'ข้อเสนอแนะ', 'ผลการแก้ไข', 'ตำแหน่งผู้รายงาน', 'ที่มา'].concat(off ? ['ผู้รายงาน', 'ไฟล์ต้นทาง', 'หมายเหตุการคัดข้อมูล'] : [])]
+          .concat(list.map(function (r) { return [r.ref, dayOf(r), r.fiscal_year || '', r.unit_text, r.department_name || '', r.phone || '', r.item_group, r.item_name, r.vendor || '', r.lot_no || '', r.problem_1, r.problem_2 || '', r.problem_other || '', r.suggestion || '', r.result || '', r.position || '', r.source_type].concat(off ? [r.reporter || '', r.source_file, r.note || ''] : []); }));
+        var s2 = [['กลุ่มวัสดุ', 'จำนวนเรื่อง', 'จำนวนหน่วยงาน', 'มีผลการแก้ไข']].concat(counts(function (r) { return r.item_group; }, list).map(function (x) {
+          var g = list.filter(function (r) { return r.item_group === x[0]; });
+          return [x[0], x[1], counts(unitOf, g).length, g.filter(function (r) { return !!r.result; }).length];
+        }), [['รวม', list.length, counts(unitOf, list).length, list.filter(function (r) { return !!r.result; }).length]]);
+        return exportXlsx('ประวัติแจ้งปัญหาเดิม-' + todayYmd() + '.xlsx', [{ name: 'ประวัติแจ้งปัญหา', rows: s1, widths: [11, 13, 12, 24, 40, 14, 22, 32, 30, 18, 44, 40, 24, 36, 40, 24, 24, 24, 36, 40] }, { name: 'สรุปตามวัสดุ', rows: s2, widths: [34, 14, 16, 16] }]);
+      });
+    });
+  }
   var at = X.pages.map(function (p) { return p.path; }).indexOf('documents');
-  X.pages.splice(at < 0 ? X.pages.length : at, 0, { path: 'problems', label: 'ฐานข้อมูลปัญหา', roles: ['OFFICER'], render: pageProblems });
+  X.pages.splice(at < 0 ? X.pages.length : at, 0, { path: 'problems', label: 'ฐานข้อมูลปัญหา', roles: ['OFFICER'], render: pageProblems },
+    { path: 'problemhistory', label: 'ประวัติแจ้งปัญหาเดิม', nav: false, roles: ['USER', 'OFFICER'], render: pageProblemHistory });
 });
