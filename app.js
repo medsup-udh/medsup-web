@@ -42,7 +42,7 @@
   var ACTION_LABEL = { SUBMIT: 'ส่ง', RECEIVE: 'รับเรื่อง', RETURN: 'ส่งกลับแก้ไข', COMPLETE: 'ปิดงาน', CANCEL: 'ยกเลิก', APPROVE: 'อนุมัติ', REJECT: 'ไม่อนุมัติ',
                        OPEN: 'เปิดให้หน่วยงานประเมิน', CLOSE: 'ปิดรอบ' };
   /* ชื่อ Menu ตาม SYSTEM_BLUEPRINT ข้อ 1.1 — Menu 2–6 ยังไม่เปิดใช้ */
-  var MODULE_NAME = { M1: 'รายงานปัญหา', M2: 'ประเมินวัสดุ', M3: 'ประเมิน (รวมใน Menu 2)', M4: 'เบิกควบคุม', M5: 'จัดซื้อนอกแผน', M6: 'ยืนยันแผน' };
+  var MODULE_NAME = { M1: 'แจ้งปัญหาวัสดุ', M2: 'ประเมินวัสดุ', M3: 'ประเมิน (รวมในเมนูประเมินวัสดุ)', M4: 'เบิกวัสดุควบคุม', M5: 'ขอซื้อนอกแผน', M6: 'ขอซื้อในแผน' };
   function statusLabel(s) { return STATUS_LABEL[s] || s; }
   function actionLabel(a) { return ACTION_LABEL[a] || a; }
   function moduleLabel(m) { return m ? (MODULE_NAME[m] || m) : '-'; }
@@ -171,7 +171,31 @@
     }
     return code;
   })();
-  var LOGIN_HINT = 'ครั้งแรก เปิดจากลิงก์ลงทะเบียนที่ได้จากงานพัสดุ';
+
+  /* ---------- หน้าเข้าสู่ระบบ 2 หน้า ----------
+     หน้าแรก = หน่วยงาน (ชื่อผู้ใช้ + รหัสผ่าน ใส่ฟอร์มโดย m3unit.js) · #/staff = เจ้าหน้าที่พัสดุ (Google) เปิดตรงหรือบันทึกลิงก์ไว้ได้
+     ลิงก์ลงทะเบียน (?j=) ใช้ Google จึงพาไปหน้าเจ้าหน้าที่เอง · ลิงก์เปิดเอกสาร (#/documents/...) จำไว้แล้วพาไปหลังเข้าระบบ */
+  var STAFF_HASH = '#/staff', afterLogin = '';
+  var staffBox = el('div', null, 'hidden', { id: 'login-staff' }), unitBox = el('div', null, '', { id: 'login-unit' });
+  (function () {
+    var lv = $('login-view'), res = $('login-result');
+    add(staffBox, lv.querySelector('h2'), lv.querySelector('p'), $('login-area'),
+        add(el('p', null, 'login-switch'), el('a', '← กลับหน้าเข้าสู่ระบบของหน่วยงาน', '', { href: '#/' })));
+    add(unitBox, add(el('p', null, 'login-switch'), el('a', 'สำหรับเจ้าหน้าที่พัสดุ', '', { href: STAFF_HASH })));
+    add(clear(lv), res, unitBox, staffBox);
+    unitBox.querySelector('.login-switch a').addEventListener('click', function () { if (location.hash !== STAFF_HASH) afterLogin = location.hash; $('login-result').textContent = ''; });
+    staffBox.querySelector('.login-switch a').addEventListener('click', function () { this.setAttribute('href', afterLogin || '#/'); $('login-result').textContent = ''; if ($('login-area').querySelector('form.joinform')) clear($('login-area')); });
+  })();
+  function isUnitUser(u) { return /@unit\.medsup\.local$/.test((u && u.email) || ''); }
+  function showLogin(staff) {
+    staffBox.classList.toggle('hidden', !staff); unitBox.classList.toggle('hidden', staff);
+    if (!staff || $('login-area').querySelector('form.joinform')) return;
+    staffBox.querySelector('h2').textContent = joinCode ? 'ลงทะเบียนใช้งานด้วยบัญชี Google' : 'เจ้าหน้าที่พัสดุ';
+    staffBox.querySelector('p').textContent = joinCode ? 'กดปุ่มด้านล่าง แล้วเลือกบัญชี Google ของท่าน' : 'เข้าสู่ระบบด้วยบัญชี Google ที่ลงทะเบียนไว้';
+    window.MedsupInitGoogle();
+  }
+  window.addEventListener('hashchange', function () { if (!me) showLogin(location.hash === STAFF_HASH); });
+
   function forgetJoinCode() { joinCode = null; try { sessionStorage.removeItem('medsup.join'); } catch (e) { /* ข้าม */ } }
 
   function dataList(id, values) {
@@ -183,6 +207,7 @@
 
   window.MedsupInitGoogle = function () {
     if (inAppBrowserBlocked()) return;
+    if (staffBox.classList.contains('hidden') || !window.google) return;   // วาดปุ่มเมื่อเปิดหน้าเจ้าหน้าที่ (ปุ่มที่วาดตอนซ่อนอยู่ขนาดเพี้ยน) · สคริปต์ยังโหลดไม่เสร็จ จะเรียกซ้ำเอง
     if (!CFG.GOOGLE_CLIENT_ID) { $('login-area').textContent = 'ยังไม่ได้ตั้งค่า GOOGLE_CLIENT_ID'; return; }
     try {
       google.accounts.id.initialize({ client_id: CFG.GOOGLE_CLIENT_ID, callback: onCredential });
@@ -209,13 +234,13 @@
   function startSession(data) {
     session = data.session; me = data.profile; forgetJoinCode(); sessSave(); clearDrafts(me);   // เข้าด้วยบัญชีอื่น: ลบร่างของบัญชีก่อนหน้า
     $('login-result').textContent = '';
-    if ($('login-area').querySelector('form.joinform')) { clear($('login-area')); window.MedsupInitGoogle(); }   // ออกจากระบบแล้วต้องเห็นปุ่ม Google ไม่ใช่ฟอร์มเดิม
+    if ($('login-area').querySelector('form.joinform')) clear($('login-area'));   // ออกจากระบบแล้วต้องเห็นปุ่ม Google ไม่ใช่ฟอร์มเดิม
     enterApp();
   }
 
   /** ลงทะเบียนครั้งแรก (มาจากลิงก์ลงทะเบียน) — กรอก 3 ช่อง ครั้งเดียว แล้วใช้งานได้ทันที */
   function joinForm(d) {
-    var view = $('login-view'), area = clear($('login-area'));
+    var view = staffBox, area = clear($('login-area'));
     view.querySelector('h2').textContent = 'ลงทะเบียนครั้งแรก';
     view.querySelector('p').textContent = d.email;
     var byName = {}; d.departments.forEach(function (x) { byName[x.name] = x; });
@@ -252,8 +277,7 @@
           $('login-result').textContent = errText(r); $('login-result').className = 'fail';
           if (['JOIN_EXPIRED', 'JOIN_CODE_INVALID', 'JOIN_PAUSED', 'ACCOUNT_DISABLED'].indexOf(r.code) >= 0) {
             if (r.code !== 'JOIN_EXPIRED') forgetJoinCode();
-            view.querySelector('h2').textContent = 'เข้าสู่ระบบด้วยบัญชี Google'; view.querySelector('p').textContent = '';
-            window.MedsupInitGoogle();
+            clear(area); showLogin(true);
           }
         });
       });
@@ -296,14 +320,14 @@
   function signedOut(msg, keepDrafts) {
     leaveDraft(!keepDrafts); if (!keepDrafts) clearDrafts();
     sessDrop();
+    var staff = !!me && !isUnitUser(me); afterLogin = '';   // กลับไปหน้าเข้าสู่ระบบแบบเดิมของบัญชีที่เพิ่งใช้
     session = null; me = null; rolesAvailable = []; viewToken++;
     Object.keys(masterCache).forEach(function (k) { delete masterCache[k]; });
     ['who', 'logout', 'nav', 'view'].forEach(function (id) { $(id).classList.add('hidden'); });
     $('login-view').classList.remove('hidden');
-    $('login-view').querySelector('h2').textContent = 'เข้าสู่ระบบด้วยบัญชี Google';
-    $('login-view').querySelector('p').textContent = LOGIN_HINT;
     $('login-result').textContent = msg || ''; $('login-result').className = msg ? 'fail' : '';
-    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+    history.replaceState(null, '', location.pathname + location.search + (staff ? STAFF_HASH : ''));
+    showLogin(staff);
   }
 
   $('logout').addEventListener('click', function () {
@@ -315,10 +339,12 @@
   function enterApp() {
     $('login-view').classList.add('hidden');
     var who = clear($('who'));
-    add(who, add(el('a', null, 'who-link', { href: '#/me', title: 'แก้ข้อมูลของฉัน' }), el('b', me.full_name), me.position ? el('span', ' · ' + me.position) : null), el('br'), el('span', me.email),
-        /@unit\.medsup\.local$/.test(me.email || '') ? add(el('span', ' · '), el('a', 'เปลี่ยนรหัสผ่าน', '', { href: '#/unitpw' })) : null);
+    add(who, add(el('a', null, 'who-link', { href: '#/me', title: 'แก้ไขข้อมูลของฉัน' }), el('b', me.full_name), me.position ? el('span', ' · ' + me.position) : null), el('br'), el('span', me.email),
+        isUnitUser(me) ? add(el('span', ' · '), el('a', 'เปลี่ยนรหัสผ่าน', '', { href: '#/unitpw' })) : null);
     ['who', 'logout', 'nav', 'view'].forEach(function (id) { $(id).classList.remove('hidden'); });
     buildNav();
+    if (location.hash === STAFF_HASH) history.replaceState(null, '', location.pathname + location.search + (afterLogin || '#/'));
+    afterLogin = '';
     if (!location.hash) location.hash = '#/';
     route();
   }
@@ -326,15 +352,15 @@
   /* ---------- เมนู / เส้นทาง ---------- */
   var PAGES = [
     { path: '', label: 'หน้าหลัก', render: pageDashboard },
-    { path: 'report', label: 'แจ้งปัญหา', roles: ['USER', 'OFFICER'], render: pageReportForm },
+    { path: 'report', label: 'แจ้งปัญหาวัสดุ', roles: ['USER', 'OFFICER'], render: pageReportForm },
     { path: 'eval', label: 'ประเมินวัสดุ', roles: ['USER', 'OFFICER'], render: pageEval },
     { path: 'evalform', label: 'ใบประเมิน', nav: false, render: pageEvalForm },
     { path: 'round', label: 'รอบประเมิน', nav: false, roles: ['OFFICER'], render: pageRoundEdit },
     { path: 'evalprint', label: 'รายงานผลประเมิน', nav: false, roles: ['OFFICER'], render: pageEvalPrint },
     { path: 'templates', label: 'แบบประเมิน', nav: false, roles: ['OFFICER'], render: pageTemplates },
-    { path: 'restrict', label: 'เบิกควบคุม', roles: ['USER', 'OFFICER'], render: pageRestrictForm },
+    { path: 'restrict', label: 'เบิกวัสดุควบคุม', roles: ['USER', 'OFFICER'], render: pageRestrictForm },
     { path: 'restricted', label: 'รายการที่ถูกจำกัด', nav: false, roles: ['USER', 'OFFICER'], render: pageRestrictedList },
-    { path: 'documents', label: 'เอกสาร', render: pageDocuments },
+    { path: 'documents', label: 'ติดตามเอกสาร', render: pageDocuments },
     { path: 'print', label: 'พิมพ์', nav: false, render: pagePrint },
     { path: 'me', label: 'ข้อมูลของฉัน', nav: false, render: pageMe },
     { path: 'master', label: 'ข้อมูลหลัก', render: pageMaster },
@@ -402,7 +428,7 @@
 
   function docTable(rows, withActions) {
     var wrap = el('div', null, 'scroll'), t = el('table', null, 'stack'), head = el('tr');
-    var heads = ['เลขที่', 'เรื่อง', 'Menu', 'สถานะ', 'หน่วยงาน', withActions ? 'ต้องทำ' : 'อัปเดตล่าสุด'];
+    var heads = ['เลขที่', 'เรื่อง', 'เมนู', 'สถานะ', 'หน่วยงาน', withActions ? 'ขั้นต่อไป' : 'อัปเดตล่าสุด'];
     heads.forEach(function (h) { head.appendChild(el('th', h)); });
     add(t, add(el('thead'), head));
     var tb = el('tbody');
@@ -421,10 +447,13 @@
   function pageDashboard(view, args, alive) {
     var top = pageTitle(view, 'หน้าหลัก', 'สวัสดี ' + me.full_name);
     if (hasRole('USER') || hasRole('OFFICER')) {
-      var acts = add(el('div', null, 'actions home-acts'), el('a', '+ แจ้งปัญหาวัสดุ', 'btn', { href: '#/report' }));
-      // ทางลัดของหน่วยงาน: เฉพาะหน้าที่เปิดได้จริง (หน้าขอซื้อมาจาก m56.js)
-      if (hasRole('USER')) [['plan', 'ขอซื้อในแผน'], ['oop', 'ขอซื้อนอกแผน'], ['restrict', 'เบิกวัสดุควบคุม']].forEach(function (x) {
-        if (PAGES.some(function (p) { return p.path === x[0] && allowed(p); })) add(acts, el('a', x[1], 'btn', { href: '#/' + x[0] }));
+      var acts = el('div', null, 'home-acts');
+      var tile = function (path, title, desc) { add(acts, add(el('a', null, 'tile t-' + path, { href: '#/' + path }), el('b', title), el('span', desc))); };
+      tile('report', '+ แจ้งปัญหาวัสดุ', 'วัสดุชำรุด หรือใช้แล้วพบปัญหา');
+      // ทางลัดของหน่วยงาน: เฉพาะหน้าที่เปิดได้จริง (หน้าขอซื้อมาจาก m56.js) · คำอธิบายสั้นพอให้อยู่บรรทัดเดียวบนมือถือ
+      if (hasRole('USER')) [['plan', 'ขอซื้อในแผน', 'วัสดุที่มีในแผนจัดซื้อประจำปี'], ['oop', 'ขอซื้อนอกแผน', 'วัสดุที่ไม่มีในแผน หรือรายการใหม่'],
+        ['restrict', 'เบิกวัสดุควบคุม', 'วัสดุที่ถูกจำกัดการเบิก']].forEach(function (x) {
+        if (PAGES.some(function (p) { return p.path === x[0] && allowed(p); })) tile(x[0], x[1], x[2]);
       });
       add(top, acts);
     }
@@ -456,24 +485,24 @@
         view.appendChild(el('div', W[d.admin.backup.warn] || 'ตรวจสอบการสำรองข้อมูล', 'notice', { role: 'alert' }));
       }
       var grid = el('div', null, 'grid');
-      add(grid, statLink('เอกสารที่ฉันเห็น', d.totals.documents, '#/documents'), statLink('ของฉัน', d.totals.mine, '#/documents'),
-          statLink('งานรอฉัน', d.totals.my_tasks, '#/', true), statLink('ค้างนาน (เกิน ' + d.stale.days + ' วัน)', d.stale.count, '#/', true));
+      add(grid, statLink('เอกสารทั้งหมด', d.totals.documents, '#/documents'), statLink('เอกสารของฉัน', d.totals.mine, '#/documents'),
+          statLink('งานที่รอดำเนินการ', d.totals.my_tasks, '#/', true), statLink('ค้างเกิน ' + d.stale.days + ' วัน', d.stale.count, '#/', true));
       view.appendChild(grid);
 
-      var tasks = add(el('div', null, 'card'), el('h2', 'งานรอฉัน'));
+      var tasks = add(el('div', null, 'card'), el('h2', 'งานที่รอดำเนินการ'));
       if (d.my_tasks.length) {
         add(tasks, docTable(d.my_tasks, true));
         if (d.totals.my_tasks > d.my_tasks.length) add(tasks, el('div', 'แสดง ' + d.my_tasks.length + ' จาก ' + d.totals.my_tasks + ' รายการ', 'muted'));
-      } else add(tasks, el('div', 'ไม่มีงานค้างที่ต้องทำ', 'muted'));
+      } else add(tasks, el('div', 'ไม่มีงานที่รอดำเนินการ', 'muted'));
       view.appendChild(tasks);
 
       var br = add(el('div', null, 'card'), el('h2', 'จำนวนเอกสาร'));
       var byS = Object.keys(d.by_status), byM = Object.keys(d.by_module).sort();
-      if (!byS.length) add(br, el('div', 'ยังไม่มีเอกสารที่คุณเห็น', 'muted'));
+      if (!byS.length) add(br, el('div', 'ยังไม่มีเอกสาร', 'muted'));
       else {
         add(br, el('h3', 'ตามสถานะ'));
         byS.forEach(function (s) { var a = el('a', statusLabel(s) + ' ' + d.by_status[s], 'chip', { href: '#/documents' }); a.addEventListener('click', function () { sessionStorageSafe('docfilter', JSON.stringify({ status: s })); }); br.appendChild(a); });
-        add(br, el('h3', 'ตาม Menu'));
+        add(br, el('h3', 'ตามเมนู'));
         byM.forEach(function (m) { var a = el('a', moduleLabel(m) + ' ' + d.by_module[m], 'chip', { href: '#/documents' }); a.addEventListener('click', function () { sessionStorageSafe('docfilter', JSON.stringify({ module: m })); }); br.appendChild(a); });
       }
       view.appendChild(br);
@@ -517,12 +546,12 @@
     var row = el('div', null, 'row');
     function field(label, input) { var d = el('div'); var l = el('label', label); input.id = 'f-' + label; l.setAttribute('for', input.id); add(d, l, input); return d; }
     var q = el('input', null, '', { type: 'search', placeholder: 'พิมพ์คำค้น', maxlength: '100' }); q.value = f.q;
-    var mod = el('select'); add(mod, el('option', 'ทุก Menu')); mod.firstChild.value = '';
+    var mod = el('select'); add(mod, el('option', 'ทุกเมนู')); mod.firstChild.value = '';
     ['M1', 'M2', 'M3', 'M4', 'M5', 'M6'].forEach(function (m) { var o = el('option', moduleLabel(m)); o.value = m; mod.appendChild(o); }); mod.value = f.module;
     var st = el('select'); var all = el('option', 'ทุกสถานะ'); all.value = ''; st.appendChild(all);
     Object.keys(STATUS_LABEL).forEach(function (s) { var o = el('option', STATUS_LABEL[s]); o.value = s; st.appendChild(o); }); st.value = f.status;
     var from = el('input', null, '', { type: 'date' }), to = el('input', null, '', { type: 'date' }); from.value = f.from; to.value = f.to;
-    add(row, field('คำค้น', q), field('Menu', mod), field('สถานะ', st), field('สร้างตั้งแต่', from), field('ถึงวันที่', to));
+    add(row, field('คำค้น', q), field('เมนู', mod), field('สถานะ', st), field('สร้างตั้งแต่', from), field('ถึงวันที่', to));
     var mineL = el('label'); var mine = el('input', null, '', { type: 'checkbox' }); mine.checked = !!f.mine_only; add(mineL, mine, document.createTextNode(' เฉพาะของฉัน'));
     var go = el('button', 'ค้นหา', '', { type: 'submit' }), reset = el('button', 'ล้างตัวกรอง', 'secondary', { type: 'button' });
     add(form, row, mineL, add(el('div', null, 'actions'), go, reset)); card.appendChild(form); view.appendChild(card);
@@ -588,7 +617,7 @@
       if (md.received) add(kv, el('dt', 'รับเรื่อง'), el('dd', (md.received.by_name || '-') + ' · ' + fmtDate(md.received.at)));
       if (d.closed_at) add(kv, el('dt', d.status === 'CANCELLED' ? 'ยกเลิกเมื่อ' : 'ปิดงานเมื่อ'), el('dd', fmtDate(d.closed_at)));
     } else {
-      add(kv, el('dt', 'Menu'), el('dd', moduleLabel(d.module)), el('dt', 'หน่วยงาน'), el('dd', d.department_name || '-'), el('dt', 'ผู้ขอ'), el('dd', d.requester_name || '-'),
+      add(kv, el('dt', 'เมนู'), el('dd', moduleLabel(d.module)), el('dt', 'หน่วยงาน'), el('dd', d.department_name || '-'), el('dt', 'ผู้ขอ'), el('dd', d.requester_name || '-'),
           el('dt', 'สร้างเมื่อ'), el('dd', fmtDate(d.created_at)), el('dt', 'ส่งเมื่อ'), el('dd', fmtDate(d.submitted_at)), el('dt', 'ปิดเมื่อ'), el('dd', fmtDate(d.closed_at)));
     }
     head.appendChild(kv);
@@ -611,7 +640,7 @@
     if (isM4 && d.doc_no && md.request && d.status !== 'CANCELLED') acts.appendChild(el('a', 'พิมพ์บันทึก / PDF', 'btn secondary', { href: '#/print/' + encodeURIComponent(d.id) }));
     if (acts.childNodes.length) head.appendChild(acts);
     if ((isM1 || isM4) && d.status === 'RETURNED' && md.can_edit) head.appendChild(el('div', 'พัสดุส่งกลับให้แก้ไข — ดูเหตุผลในประวัติด้านล่าง แก้แล้วกดส่งอีกครั้ง', 'notice'));
-    if (isM4 && md.can_edit && md.restricted_ok === false) head.appendChild(el('div', 'วัสดุนี้ถูกเอาออกจากรายการที่ถูกจำกัดแล้ว — กดแก้ไขแล้วเลือกวัสดุใหม่ก่อนส่ง', 'notice', { role: 'alert' }));
+    if (isM4 && md.can_edit && md.restricted_ok === false) head.appendChild(el('div', 'วัสดุนี้ถูกนำออกจากรายการที่ถูกจำกัดแล้ว — กดแก้ไขแล้วเลือกวัสดุใหม่ก่อนส่ง', 'notice', { role: 'alert' }));
     view.appendChild(head);
     if (hook && hook.body) hook.body(view, d, md, data, refresh);
 
@@ -1360,7 +1389,7 @@
 
   function pageRestrictForm(view, args, alive) {
     var docId = args[0] ? decodeURIComponent(args[0]) : null;
-    var top = pageTitle(view, docId ? 'แก้ไขบันทึกขอเบิก' : 'ขอเบิกรายการที่ถูกจำกัด', 'ระบบเรียงเป็นบันทึกข้อความให้ · ช่องที่มี * ต้องกรอกก่อนส่ง');
+    var top = pageTitle(view, docId ? 'แก้ไขบันทึกขอเบิก' : 'เบิกวัสดุควบคุม', 'สำหรับรายการที่ถูกจำกัดการเบิก · ระบบเรียงเป็นบันทึกข้อความให้ · ช่องที่มี * ต้องกรอกก่อนส่ง');
     add(top, add(el('div', null, 'actions'), el('a', 'ดูรายการที่ถูกจำกัด', 'btn secondary', { href: '#/restricted' })));
     if (!docId) formDownload(top, 'M4');
     var box = loading(view);
@@ -1643,7 +1672,7 @@
     add(card, el('div', 'ผลพิจารณา *', 'lbl'), group, e1,
         lf('แจ้ง / มอบ (ระบุ)', to), el('div', 'มอบ = "มอบ … ดำเนินการตามระเบียบพัสดุ"', 'muted'), lf('หมายเหตุ', note),
         add(el('div', null, 'row'), lf('ชื่อผู้สั่ง *', on, e2), lf('ตำแหน่ง', op)), lf('ตำแหน่งบริหาร', orr),
-        el('div', 'บันทึกแทนตามที่หัวหน้ากลุ่มงานพัสดุสั่ง — ระบบเก็บชื่อบัญชีของคุณเป็นผู้บันทึก', 'muted'));
+        el('div', 'บันทึกแทนตามที่หัวหน้ากลุ่มงานพัสดุสั่ง — ระบบเก็บชื่อบัญชีของท่านเป็นผู้บันทึก', 'muted'));
     var saveBtn = el('button', 'บันทึก', 'secondary', { type: 'button' }), closeBtn = el('button', 'บันทึกและปิดงาน', '', { type: 'button' });
     add(card, add(el('div', null, 'actions'), closeBtn, saveBtn));
     var ver = o.version;
@@ -1721,7 +1750,7 @@
   }
   function pageRestrictedList(view, args, alive) {
     var isOff = hasRole('OFFICER');
-    var top = pageTitle(view, 'รายการที่ถูกจำกัด', 'ต้องทำบันทึกขออนุมัติก่อนเบิก' + (isOff ? ' · พัสดุเพิ่ม/เอาออกได้' : ''));
+    var top = pageTitle(view, 'รายการที่ถูกจำกัด', 'ต้องทำบันทึกขออนุมัติก่อนเบิก' + (isOff ? ' · พัสดุเพิ่ม/นำออกได้' : ''));
     add(top, add(el('div', null, 'actions'), el('a', '+ ขอเบิกรายการที่ถูกจำกัด', 'btn', { href: '#/restrict' })));
     var listBox = el('div'), q = el('input', null, '', { type: 'search', placeholder: 'ค้นจากรหัสหรือชื่อ', 'aria-label': 'ค้นรายการที่ถูกจำกัด' });
     q.style.width = '100%'; q.style.maxWidth = '420px';
@@ -1739,11 +1768,11 @@
       shown.forEach(function (r) {
         var row = el('tr'); add(row, el('td', r.code), el('td', r.name), el('td', r.note || ''));
         if (isOff) {
-          var rm = el('button', 'เอาออก', 'danger small', { type: 'button' });
+          var rm = el('button', 'นำออก', 'danger small', { type: 'button' });
           rm.addEventListener('click', function () {
-            if (!window.confirm('เอา "' + r.name + '" ออกจากรายการที่ถูกจำกัด? ร่างที่เลือกรายการนี้จะส่งไม่ได้ (ที่ส่งแล้วไม่กระทบ)')) return;
+            if (!window.confirm('นำ "' + r.name + '" ออกจากรายการที่ถูกจำกัด? ร่างที่เลือกรายการนี้จะส่งไม่ได้ (ที่ส่งแล้วไม่กระทบ)')) return;
             guard(rm, function () {
-              return callApi('m4.restricted.remove', { id: r.id, version: r.version }).then(function (x) { if (!x.ok) { reportFail(x); return; } toast('เอาออกแล้ว'); return load(); });
+              return callApi('m4.restricted.remove', { id: r.id, version: r.version }).then(function (x) { if (!x.ok) { reportFail(x); return; } toast('นำออกแล้ว'); return load(); });
             });
           });
           add(row, add(el('td'), rm));
@@ -1899,7 +1928,7 @@
       view.appendChild(head);
       if (g.response) { view.appendChild(m2ResponseCard(g)); return; }
       if (!g.can_submit) {
-        view.appendChild(el('div', g.moved_in_after_open ? 'คุณเลือกหน่วยงานนี้หลังรอบเปิด — ให้คนเดิมของหน่วยงานประเมิน หรือแจ้งพัสดุ'
+        view.appendChild(el('div', g.moved_in_after_open ? 'ท่านเลือกหน่วยงานนี้หลังรอบเปิด — ให้คนเดิมของหน่วยงานประเมิน หรือแจ้งพัสดุ'
                                    : g.status === 'OPEN' ? 'ยังส่งใบนี้ไม่ได้' : 'รอบนี้ปิดแล้ว', 'card notice'));
         return;
       }
@@ -1948,7 +1977,7 @@
       summary.textContent = 'ตอบแล้ว ' + answered + '/' + g.criteria.length + ' ข้อ' + (nums.length ? ' · เฉลี่ย ' + (Math.round(sum / nums.length * 100 + 1e-9) / 100).toFixed(2) : '');
       return vals;
     }
-    if (g.on_behalf) form.appendChild(el('div', 'คุณกำลังบันทึกแทนหน่วยงาน ' + g.department_name + ' — กรอกชื่อผู้ประเมินตามใบที่ได้รับ', 'notice'));
+    if (g.on_behalf) form.appendChild(el('div', 'ท่านกำลังบันทึกแทนหน่วยงาน ' + g.department_name + ' — กรอกชื่อผู้ประเมินตามใบที่ได้รับ', 'notice'));
     g.criteria.forEach(function (q, i) {
       var fs = el('fieldset', null, 'crit'), lg = el('legend', (i + 1) + '. ' + q), row = el('div', null, 'scale'), er = el('div', null, 'ferr');
       errs.push(er);
@@ -1991,7 +2020,7 @@
       nmErr.textContent = nm.value.trim() ? '' : 'ต้องกรอก'; psErr.textContent = ps.value.trim() ? '' : 'ต้องกรอก';
       if (first >= 0) { form.querySelectorAll('fieldset.crit')[first].scrollIntoView({ block: 'center' }); return; }
       if (whyErr.textContent || nmErr.textContent || psErr.textContent) return;
-      if (!window.confirm('ส่งผลประเมิน? ส่งแล้วแก้เองไม่ได้ (ถ้าผิด แจ้งพัสดุให้เปิดส่งใหม่)')) return;
+      if (!window.confirm('ส่งผลประเมิน? ส่งแล้วแก้เองไม่ได้ (หากกรอกผิด กรุณาแจ้งงานพัสดุให้เปิดส่งใหม่)')) return;
       var payload = { assignment_id: g.assignment_id, scores: vals, suggestion: sug.value.trim(), verdict: verdict(),
                       verdict_reason: vNo.checked ? why.value.trim() : '', evaluator_name: nm.value.trim(), evaluator_position: ps.value.trim() };
       var s = JSON.stringify(payload); if (s !== sig) { sig = s; rid = newRequestId(); }   // กดซ้ำหลังเน็ตหลุด = คำขอเดิม
@@ -2065,7 +2094,7 @@
         var r = { dept: el('input', null, '', { type: 'text', list: 'dl-r-dept', maxlength: '200', placeholder: 'หน่วยงาน', 'aria-label': 'หน่วยงาน' }),
                   qty: el('input', null, '', { type: 'number', min: '0', step: '1', placeholder: 'จำนวน', 'aria-label': 'จำนวนตัวอย่าง' }) };
         if (u) { r.dept.value = deptName[u.department_id] || u.department_name || ''; r.qty.value = u.qty === null || u.qty === undefined ? '' : String(u.qty); }
-        var rm = el('button', 'เอาออก', 'danger small', { type: 'button' }), row = el('div', null, 'unitrow');
+        var rm = el('button', 'นำออก', 'danger small', { type: 'button' }), row = el('div', null, 'unitrow');
         r.err = el('div', null, 'ferr');
         rm.addEventListener('click', function () { c.units.splice(c.units.indexOf(r), 1); row.remove(); addUnit.disabled = c.units.length >= 5; });
         add(row, r.dept, r.qty, locked ? null : rm, r.err); unitsBox.appendChild(row); c.units.push(r);
@@ -2073,8 +2102,8 @@
       }
       addUnit.addEventListener('click', function () { if (c.units.length < 5) unitRow(null); });
       (src ? src.units : [null]).forEach(unitRow);
-      var rmItem = el('button', 'เอารายการนี้ออก', 'danger small', { type: 'button' });
-      rmItem.addEventListener('click', function () { if (!window.confirm('เอารายการนี้ออก?')) return; cards.splice(cards.indexOf(c), 1); card.remove(); renumber(); });
+      var rmItem = el('button', 'นำรายการนี้ออก', 'danger small', { type: 'button' });
+      rmItem.addEventListener('click', function () { if (!window.confirm('นำรายการนี้ออก?')) return; cards.splice(cards.indexOf(c), 1); card.remove(); renumber(); });
       c.errs = {};
       function f(label, input, key, req) { c.errs[key] = el('div', null, 'ferr'); return add(el('div', null, 'f'), add(el('label', label + (req ? ' *' : '')), input), c.errs[key]); }
       add(card, f('วัสดุ', c.item, 'item_name', true), add(el('div', null, 'row'), f('บริษัท', c.vendor, 'vendor_text', true), f('ชื่อผลิตภัณฑ์/ยี่ห้อ', c.product, 'product_name')),
@@ -2463,12 +2492,12 @@
   /* ---------- ตั้งค่าเลขที่เอกสาร (ADMIN) ---------- */
   function pageSettings(view, args, alive) {
     pageTitle(view, 'ตั้งค่า', 'รูปแบบเลขที่เอกสาร: {คำนำหน้า}{เลขลำดับเติมศูนย์}/{ปีงบประมาณ พ.ศ.} · นับใหม่ทุกปีงบประมาณ (1 ต.ค. – 30 ก.ย.) · ตัวนับแยกต่อ Menu');
-    add(view, el('div', 'คำนำหน้าเลขที่ M1–M6 เป็นค่าชั่วคราว ยังรอกำหนดคำนำหน้าจริงของแต่ละ Menu — แก้ได้ที่นี่ การแก้มีผลกับเลขที่ที่ออกใหม่เท่านั้น เลขที่ที่ออกไปแล้วและตัวนับไม่เปลี่ยน', 'notice', { role: 'note' }));
+    add(view, el('div', 'คำนำหน้าเลขที่ M1–M6 เป็นค่าชั่วคราว ยังรอกำหนดคำนำหน้าจริงของแต่ละเมนู — แก้ได้ที่นี่ การแก้มีผลกับเลขที่ที่ออกใหม่เท่านั้น เลขที่ที่ออกไปแล้วและตัวนับไม่เปลี่ยน', 'notice', { role: 'note' }));
     var card = el('div', null, 'card'), box = loading(card); view.appendChild(card);
     callApi('config.docnumber.list').then(function (r) {
       if (!alive()) return; box.remove();
       if (!r.ok) { add(card, el('span', errText(r), 'fail')); return; }
-      var t = el('table'), hr = el('tr'); ['Menu', 'คำนำหน้า', 'จำนวนหลัก', 'ตัวอย่างเลขแรกของปีงบ', ''].forEach(function (h) { hr.appendChild(el('th', h)); }); add(t, add(el('thead'), hr));
+      var t = el('table'), hr = el('tr'); ['เมนู', 'คำนำหน้า', 'จำนวนหลัก', 'ตัวอย่างเลขแรกของปีงบ', ''].forEach(function (h) { hr.appendChild(el('th', h)); }); add(t, add(el('thead'), hr));
       var tb = el('tbody');
       r.data.rows.forEach(function (c) {
         var tr = el('tr'), prefix = el('input', null, '', { type: 'text', maxlength: '12', 'aria-label': 'คำนำหน้าของ ' + c.module }), pad = el('select', null, '', { 'aria-label': 'จำนวนหลักของ ' + c.module });
@@ -2521,10 +2550,12 @@
     });
   }
   // เปิดหน้าใหม่ (F5) ในแท็บเดิม: ใช้การเข้าระบบเดิม ถ้ายังไม่หมดอายุ
+  if (joinCode && location.hash !== STAFF_HASH) history.replaceState(null, '', location.pathname + location.search + STAFF_HASH);
+  showLogin(location.hash === STAFF_HASH);
   (function restoreSession() {
     var saved = null; try { saved = JSON.parse(sessionStorage.getItem(SESS_KEY) || 'null'); } catch (e) { saved = null; }
     if (!saved || !saved.session || !saved.profile) return;
-    session = saved.session; me = saved.profile;
+    session = saved.session; me = saved.profile; showLogin(!isUnitUser(me));
     callApi('auth.whoami').then(function (r) {
       if (!r.ok && r.code !== 'NETWORK' && r.code !== 'BUSY') { if (session) signedOut(''); return; }   // หมดเวลา: callApi จัดการแล้ว
       if (!r.ok) { enterApp(); return; }   // เน็ตสะดุด: ใช้ข้อมูลเดิมไปก่อน

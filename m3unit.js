@@ -1,5 +1,5 @@
 /* บัญชีหน่วยงาน (u001 + รหัสผ่าน) — ส่วนขยายของ app.js
-   - หน้าเข้าสู่ระบบ: เพิ่มช่องชื่อผู้ใช้/รหัสผ่านของหน่วยงาน ใต้ปุ่ม Google
+   - หน้าเข้าสู่ระบบ: ฟอร์มชื่อผู้ใช้/รหัสผ่านของหน่วยงาน (หน้าแรก)
    - ใช้รหัสที่แจกต่อได้ · เปลี่ยนเองได้ที่ลิงก์ เปลี่ยนรหัสผ่าน (หลังบ้านสั่งบังคับเปลี่ยนรายบัญชีได้)
    - ผู้ดูแลระบบ: สร้างบัญชีหน่วยงาน ตั้งรหัสชั่วคราวใหม่ (เห็นรหัสครั้งเดียว) */
 (window.MEDSUP_PLUGINS = window.MEDSUP_PLUGINS || []).push(function (X) {
@@ -21,16 +21,25 @@
     return l;
   }
 
+  /** ข้อความที่ขึ้นบรรทัดใหม่ได้เฉพาะระหว่างวลี (ไม่ตัดกลางคำ) */
+  function phrases(list, cls) {
+    var p = el('p', null, cls);
+    list.forEach(function (t, i) { if (i) p.appendChild(document.createTextNode(' ')); p.appendChild(el('span', t, 'phrase')); });
+    return p;
+  }
+
   /* ---------- หน้าเข้าสู่ระบบ ---------- */
-  var lv = document.getElementById('login-view');
+  var lv = document.getElementById('login-unit') || document.getElementById('login-view');
+  var HELP_TEL = '3513';   // เบอร์ภายในงานพัสดุ (คุณพายุแจ้ง 28 ธ.ค. 2569) ใช้เฉพาะหน้าหน่วยงาน ผู้ขายโทรจากภายนอกไม่ได้
   if (lv) {
     var f = el('form', null, 'unitlogin', { autocomplete: 'on', novalidate: 'novalidate' });
     var u = el('input', null, '', { type: 'text', id: 'ul-user', maxlength: '20', autocomplete: 'username', autocapitalize: 'off', spellcheck: 'false', placeholder: 'เช่น u001' });
     var p = pwInput('ul-pass', 'current-password'), msg = el('p', null, '', { role: 'status', 'aria-live': 'polite' }), go = el('button', 'เข้าสู่ระบบ', '', { type: 'submit' });
-    add(f, el('h3', 'หรือ เข้าสู่ระบบด้วยบัญชีหน่วยงาน'), el('p', 'ใช้ร่วมกันในหน่วยงาน (ชื่อผู้ใช้และรหัสผ่านได้จากงานพัสดุ) · รหัสผ่านพิมพ์ตัวใหญ่หรือตัวเล็กก็ได้', 'muted'),
+    add(f, el('h2', 'เข้าสู่ระบบสำหรับหน่วยงาน'), phrases(['ใช้บัญชีร่วมกันทั้งหน่วยงาน', 'รับชื่อผู้ใช้และรหัสผ่านจากงานพัสดุ', 'รหัสผ่านพิมพ์ตัวใหญ่หรือตัวเล็กก็ได้'], 'muted'),
         add(el('div', null, 'row'), add(el('div'), el('label', 'ชื่อผู้ใช้', '', { for: 'ul-user' }), u), add(el('div'), el('label', 'รหัสผ่าน', '', { for: 'ul-pass' }), p)),
-        showToggle([p]), add(el('div', null, 'actions'), go), msg);
-    lv.appendChild(f);
+        showToggle([p]), add(el('div', null, 'actions'), go), msg,
+        phrases(['หากเข้าใช้ไม่ได้ โปรดติดต่องานพัสดุ', 'หมวดวัสดุการแพทย์ เบอร์ภายใน ' + HELP_TEL], 'muted login-help'));
+    lv.insertBefore(f, lv.id === 'login-unit' ? lv.firstChild : null);
     f.addEventListener('submit', function (ev) {
       ev.preventDefault();
       if (!u.value.trim() || !p.value) { msg.textContent = 'กรอกชื่อผู้ใช้และรหัสผ่าน'; msg.className = 'fail'; return; }
@@ -49,7 +58,7 @@
       });
     });
   }
-  window.addEventListener('hashchange', function () { if (must() && !/^#\/unitpw/.test(location.hash)) location.hash = '#/unitpw'; });
+  window.addEventListener('hashchange', function () { if (X.me() && must() && !/^#\/unitpw/.test(location.hash)) location.hash = '#/unitpw'; });
 
   /* ---------- เปลี่ยนรหัสผ่าน (บัญชีหน่วยงาน) ---------- */
   function pagePw(view) {

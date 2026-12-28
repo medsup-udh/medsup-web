@@ -12,7 +12,7 @@
     NURSE_CONFIRM: 'หัวหน้าพยาบาลยืนยัน', NURSE_RETURN: 'ส่งกลับแก้ไข', SEND_EXEC: 'เสนอผู้บริหาร', EXEC_APPROVE: 'อนุมัติ', EXEC_REJECT: 'ไม่อนุมัติ' });
   Object.assign(X.FIELD_MSG, { not_in_plan: 'ไม่อยู่ในแผน', too_few: 'จำนวนกรรมการไม่ครบ', too_many: 'จำนวนกรรมการเกินที่กำหนดตามวงเงิน', eval_overlap: 'ซ้ำกับคณะกรรมการพิจารณาผล', file_required: 'ยังไม่ได้แนบไฟล์',
     locked: 'แก้ไขในขั้นนี้ไม่ได้', mismatch: 'ไม่ตรงกัน', needs_nurse_head: 'หน่วยงานพยาบาลต้องผ่านหัวหน้าพยาบาล', not_nursing_unit: 'ไม่ใช่หน่วยงานพยาบาล',
-    use_exec_record: 'ใช้ปุ่ม "บันทึกผลการพิจารณา"', must_be_list: 'ไม่ถูกต้อง', over_request: 'เกินจำนวนที่หน่วยงานขอ', not_your_unit: 'ยังไม่ได้ระบุให้หน่วยงานท่าน กรุณาติดต่อกลุ่มงานพัสดุ' });
+    use_exec_record: 'ใช้ปุ่ม "บันทึกผลการพิจารณา"', must_be_list: 'ไม่ถูกต้อง', over_request: 'เกินจำนวนที่หน่วยงานขอ', not_your_unit: 'ยังไม่ได้ระบุให้หน่วยงานท่าน กรุณาติดต่องานพัสดุ' });
   Object.assign(X.FIELD_LABEL, { lines: 'รายการ', committees: 'คณะกรรมการ', committee_tor: 'คณะกรรมการกำหนด TOR/ราคากลาง', committee_eval: 'คณะกรรมการพิจารณาผล',
     committee_inspect: 'คณะกรรมการตรวจรับ', attach_pp: 'ใบแจ้งความประสงค์ (PP)', attach_spec: 'รายละเอียดคุณลักษณะเฉพาะ', attach_quotation: 'ใบเสนอราคา', attach_checks: 'เอกสารแนบ', quotation_count: 'จำนวนใบเสนอราคา',
     reason_codes: 'เหตุผลความจำเป็น', reason_text: 'รายละเอียดความจำเป็น', reimburse: 'การเบิกคืน', schemes: 'สิทธิ์การรักษา', scheme_other: 'สิทธิ์อื่นๆ',
@@ -28,7 +28,7 @@
   var SETS = { tor: 'คณะกรรมการกำหนดรายละเอียดคุณลักษณะเฉพาะ (TOR) และราคากลาง', eval: 'คณะกรรมการพิจารณาผล', inspect: 'คณะกรรมการตรวจรับพัสดุ' };
   var METHODS = { SPECIFIC: 'วิธีเฉพาะเจาะจง', SELECTION: 'วิธีคัดเลือก', E_BIDDING: 'วิธีประกวดราคาอิเล็กทรอนิกส์ (e-bidding)' };
   // [รหัส, ชื่อ, บังคับ(M6), หมวด, เฉพาะเมนู] · PP เฉพาะขอซื้อนอกแผน (ในแผนอนุมัติวงเงินแล้วตั้งแต่ต้นปี ผู้ใช้กำหนด 26 พ.ย. 22:22) — หมวด "อื่นๆ" รวม PP และแค็ตตาล็อก (ผู้ใช้กำหนด 26 พ.ย. 2569)
-  var CHECKS = [['spec', 'รายละเอียดคุณลักษณะเฉพาะ (Spec)'], ['quotation', 'ใบเสนอราคา (ไม่จำเป็นต้องครบ 3 บริษัท)'],
+  var CHECKS = [['spec', 'รายละเอียดคุณลักษณะเฉพาะ'], ['quotation', 'ใบเสนอราคา (ไม่จำเป็นต้องครบ 3 บริษัท)'],
                 ['pp', 'PP ใบแจ้งความประสงค์ (พิมพ์จาก Nextgov) — แนบไฟล์ในหน้าเอกสาร', 'M5', 'other', 'M5'], ['catalog', 'แค็ตตาล็อก', false, 'other'], ['other', 'เอกสารอื่น', false, 'other']];
   var SUPPLY_HEAD = { name: 'นางสาวรุ่งไพลิน จะนันท์', position: 'นักวิชาการพัสดุชำนาญการ' };
   var DIRECTOR = { name: 'นายสุรพงศ์ แสนโภชน์', position: 'ผู้อำนวยการโรงพยาบาลอุดรธานี' };   // แก้บนหน้าพิมพ์ได้
@@ -252,7 +252,7 @@
       });
       if (plan.plan_total && !plan.rows.length && !cur) {
         add(view, add(el('div', null, 'card notice'), el('h2', plan.department_name ? 'ยังไม่มีรายการในแผนของหน่วยงานท่าน' : 'บัญชีนี้ยังไม่ระบุหน่วยงาน'),
-          el('p', plan.department_name ? 'กรุณาติดต่อกลุ่มงานพัสดุ เพื่อระบุรายการในแผนปี ' + plan.fiscal_year + ' ให้ ' + plan.department_name : 'กรุณาระบุหน่วยงานที่ "ข้อมูลของฉัน" ก่อน'),
+          el('p', plan.department_name ? 'กรุณาติดต่องานพัสดุ เพื่อระบุรายการในแผนปี ' + plan.fiscal_year + ' ให้ ' + plan.department_name : 'กรุณาระบุหน่วยงานที่ "ข้อมูลของฉัน" ก่อน'),
           el('p', 'วัสดุที่ไม่อยู่ในแผน ใช้เมนู "ขอซื้อนอกแผน"')));
         return;
       }
@@ -268,7 +268,7 @@
       var linesSec = sec(form, 'เลือกรายการที่ขอซื้อ');
       var search = input('search', { placeholder: 'พิมพ์รหัสหรือชื่อรายการ', 'aria-label': 'ค้นหารายการในแผน' });
       var list = el('div', null, 'pick56'), sumLine = el('div', null, 'p-sum56'), tabs = el('div', null, 'tabs56', { role: 'group', 'aria-label': 'แสดงรายการ' });
-      add(linesSec, el('p', 'ติ๊กรายการที่ต้องการซื้อ แล้วกรอก 3 ช่องที่เปิดขึ้นใต้รายการนั้น', 'lead56'), search, tabs, list, sumLine);
+      add(linesSec, el('p', 'เลือกรายการที่ต้องการซื้อ แล้วกรอก 3 ช่องที่เปิดขึ้นใต้รายการนั้น', 'lead56'), search, tabs, list, sumLine);
       var lines = (cur ? cur.lines : []).map(function (l) { return { plan_item_id: l.plan_item_id, qty: l.qty, unit_price: l.unit_price, stock_on_hand: l.stock_on_hand, use_per_month: l.use_per_month, raw: [rawNum(l.stock_on_hand), rawNum(l.use_per_month), rawNum(l.qty)] }; });   // raw = ตัวหนังสือในช่องตามที่พิมพ์จริง
       var onlySel = lines.length > 0, kept = {}, comm, total = 0;   // แก้ร่าง: เปิดมาเห็นรายการที่เลือกไว้ก่อน · kept = ค่าที่กรอกไว้ก่อนเอาติ๊กออก
       function readRaw(l) { l.stock_on_hand = num(l.raw[0]); l.use_per_month = num(l.raw[1]); l.qty = num(l.raw[2]); return l; }
@@ -335,7 +335,7 @@
         var found = plan.rows.filter(function (p) { return inScope(p, v) && match(p, q); });
         if (!found.length) {
           var other = plan.restricted || v === 'ALL' ? 0 : plan.rows.filter(function (p) { return match(p, q); }).length;
-          list.appendChild(el('div', plan.restricted ? (otherCodes[q] ? 'รายการนี้อยู่ในแผน แต่ยังไม่ได้ระบุให้หน่วยงานท่าน กรุณาติดต่อกลุ่มงานพัสดุ' : 'ไม่พบในรายการของหน่วยงานท่าน กรุณาสอบถามกลุ่มงานพัสดุก่อน หากไม่อยู่ในแผนจึงใช้เมนู "ขอซื้อนอกแผน"')
+          list.appendChild(el('div', plan.restricted ? (otherCodes[q] ? 'รายการนี้อยู่ในแผน แต่ยังไม่ได้ระบุให้หน่วยงานท่าน กรุณาติดต่องานพัสดุ' : 'ไม่พบในรายการของหน่วยงานท่าน กรุณาสอบถามงานพัสดุก่อน หากไม่อยู่ในแผนจึงใช้เมนู "ขอซื้อนอกแผน"')
             : other ? 'ไม่พบในรายการของหน่วยงานที่เลือก' : 'ไม่พบในแผน หากจำเป็นต้องซื้อ ใช้เมนู "ขอซื้อนอกแผน"', 'muted'));
           if (other) { var all = el('button', 'ดูจากทุกรายการในแผน (พบ ' + other + ')', 'secondary small', { type: 'button' }); all.addEventListener('click', function () { scope.value = 'ALL'; draw(); }); list.appendChild(all); }
           return;
@@ -423,7 +423,7 @@
               'คงคลังและยอดใช้ต่อเดือน · รายชื่อกรรมการ (ไม่ต้องใช้ PP เพราะรายการในแผนอนุมัติวงเงินแล้วตั้งแต่ต้นปีงบประมาณ)', 'แบบยืนยันการจัดซื้อตามแผน + เอกสาร 1 รายชื่อกรรมการ เสนอหัวหน้ากลุ่มงานพัสดุ'),
            col('M5', 'ขอซื้อนอกแผน', 'วัสดุไม่อยู่ในแผน หรือเป็นรายการใหม่ ต้องขออนุมัติผู้อำนวยการ',
               'PP ใบแจ้งความประสงค์ (บังคับ ใช้อ้างอิงขอเพิ่มวงเงินกลางปี) · เหตุผลความจำเป็น · การเบิกคืน/สิทธิ์ · ยอดใช้ต่อเดือน · คุณลักษณะเฉพาะ · ใบเสนอราคา · รายชื่อกรรมการ', 'บันทึกข้อความเรียนผู้อำนวยการ + เอกสาร 1 รายชื่อกรรมการ'));
-    add(d, g, el('div', 'ไม่แน่ใจ: เริ่มที่ "ขอซื้อในแผน" แล้วค้นหาชื่อหรือรหัสวัสดุ ถ้าไม่เจอให้สอบถามกลุ่มงานพัสดุก่อน (อาจอยู่ในแผนแต่ยังไม่ได้ระบุให้หน่วยงานท่าน) หากไม่อยู่ในแผนจึงใช้ "ขอซื้อนอกแผน"', 'muted'));
+    add(d, g, el('div', 'ไม่แน่ใจ: เริ่มที่ "ขอซื้อในแผน" แล้วค้นหาชื่อหรือรหัสวัสดุ ถ้าไม่เจอให้สอบถามงานพัสดุก่อน (อาจอยู่ในแผนแต่ยังไม่ได้ระบุให้หน่วยงานท่าน) หากไม่อยู่ในแผนจึงใช้ "ขอซื้อนอกแผน"', 'muted'));
     return d;
   }
 
@@ -522,7 +522,7 @@
             add(info, document.createTextNode('จำนวนเงิน ' + (a === null ? '-' : money(a)) + ' บาท · ใช้ต่อเดือน ' + (l.use_per_month > 0 && l.unit_price >= 0 ? money(l.use_per_month * l.unit_price) : '-') + ' บาท · พอใช้ ' + (cov === null ? '-' : cov) + ' เดือน'));
             if (cov !== null && cov > MONTHS_WARN) info.appendChild(el('div', 'สั่งแล้วพอใช้เกิน ' + MONTHS_WARN + ' เดือน', 'warn56'));
             if (it && planCodes[it.code]) info.appendChild(el('div', 'รายการนี้อยู่ในแผนแล้ว (คงเหลือ ' + qtyText(planCodes[it.code].remaining) + ') ควรใช้เมนู "ขอซื้อในแผน"', 'warn56'));
-            else if (it && otherCodes[it.code]) info.appendChild(el('div', 'รายการนี้อยู่ในแผนแล้ว แต่ยังไม่ได้ระบุให้หน่วยงานท่าน กรุณาติดต่อกลุ่มงานพัสดุ', 'warn56'));
+            else if (it && otherCodes[it.code]) info.appendChild(el('div', 'รายการนี้อยู่ในแผนแล้ว แต่ยังไม่ได้ระบุให้หน่วยงานท่าน กรุณาติดต่องานพัสดุ', 'warn56'));
             recalc();
           }
           ins.forEach(function (x) { x.addEventListener('input', upd); });
@@ -1120,7 +1120,7 @@
   function pagePlanReport(view, parts, alive) {
     X.pageTitle(view, 'แผนจัดซื้อและการยืนยัน', 'ยอดในแผนเทียบยอดที่หน่วยงานยืนยัน · ทุกตารางส่งออก Excel ได้');
     var exp = el('div', null, 'card actions');
-    add(exp, exportBtn('Excel: รายการยืนยันแผนทั้งหมด', function () { return exportLines('M6'); }), exportBtn('Excel: รายการขอซื้อนอกแผนทั้งหมด', function () { return exportLines('M5'); }));
+    add(exp, exportBtn('Excel: รายการขอซื้อในแผนทั้งหมด', function () { return exportLines('M6'); }), exportBtn('Excel: รายการขอซื้อนอกแผนทั้งหมด', function () { return exportLines('M5'); }));
     view.appendChild(exp);
     var canReport = X.hasRole('OFFICER') || X.hasRole('APPROVER') || X.hasRole('ADMIN');
     if (X.hasRole('ADMIN') || X.hasRole('OFFICER')) exp.appendChild(el('a', 'รายการตามหน่วยงาน', 'btn secondary', { href: '#/planunits' }));
@@ -1145,7 +1145,7 @@
                 x.stock_on_hand, x.use_per_month, x.months_cover, LINE_STATUS[x.purchase_status] || ''].concat(m5 ? [x.reason_text || ''] : [x.given_qty === null ? 'รอพัสดุ' : x.given_qty, x.given_amount === null ? '' : x.given_amount]);
       }));
       rows.push(['รวม', '', '', '', '', '', '', '', '', '', '', r.data.total].concat(m5 ? [] : ['', '', '', '', '', r.data.rows.reduce(function (s, x) { return r2(s + (x.given_amount || 0)); }, 0)]));
-      var sheets = [{ name: m5 ? 'นอกแผน' : 'ยืนยันแผน', rows: rows }];
+      var sheets = [{ name: m5 ? 'ขอซื้อนอกแผน' : 'ขอซื้อในแผน', rows: rows }];
       if (m5) {   // สรุปรายหน่วยงาน ใช้อ้างอิงขอเพิ่มวงเงินกลางปี (รายการใหม่ไม่มีวงเงินในแผน)
         var by = {}, order = [], docsSeen = {};
         r.data.rows.forEach(function (x) {
@@ -1160,7 +1160,7 @@
         sum.push(['รวม', t.docs, t.approved, t.pending, t.rejected, r2(t.approved + t.pending)]);
         sheets.push({ name: 'สรุปขอเพิ่มวงเงิน', rows: sum });
       }
-      return exportXlsx((module === 'M6' ? 'ยืนยันแผน' : 'ขอซื้อนอกแผน') + '-' + new Date().toISOString().slice(0, 10) + '.xlsx', sheets);
+      return exportXlsx((module === 'M6' ? 'ขอซื้อในแผน' : 'ขอซื้อนอกแผน') + '-' + new Date().toISOString().slice(0, 10) + '.xlsx', sheets);
     });
   }
 

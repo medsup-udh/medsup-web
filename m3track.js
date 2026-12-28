@@ -7,7 +7,7 @@
   var el = X.el, add = X.add, clear = X.clear, callApi = X.callApi, guard = X.guard, toast = X.toast, A = X.app;
   if (!A) return;
   X.STATUS_LABEL.IN_REVIEW = 'พัสดุรับเรื่องแล้ว';
-  var MODS = ['M1', 'M2', 'M4', 'M5', 'M6'], MOD_NAME = { M1: 'แจ้งปัญหาวัสดุ', M2: 'ประเมินวัสดุ', M4: 'เบิกวัสดุควบคุม', M5: 'ขอซื้อนอกแผน', M6: 'ยืนยันขอซื้อในแผน' };
+  var MODS = ['M1', 'M2', 'M4', 'M5', 'M6'], MOD_NAME = { M1: 'แจ้งปัญหาวัสดุ', M2: 'ประเมินวัสดุ', M4: 'เบิกวัสดุควบคุม', M5: 'ขอซื้อนอกแผน', M6: 'ขอซื้อในแผน' };
   var STEP = { SUBMIT: 'ส่งเรื่อง', RECEIVE: 'พัสดุรับเรื่อง', RETURN: 'ส่งกลับแก้ไข', COMPLETE: 'ปิดงาน', CANCEL: 'ยกเลิก', APPROVE: 'อนุมัติ', REJECT: 'ไม่อนุมัติ' };
   function modName(m) { return MOD_NAME[m] || m || '-'; }
   function stepText(d) {

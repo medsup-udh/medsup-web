@@ -48,7 +48,12 @@ textarea { width:100%; min-height:80px; }
 label { display:block; margin:10px 0 3px; font-size:15px; color:var(--muted); }
 .row { display:flex; flex-wrap:wrap; gap:12px; } .row > div { flex:1 1 180px; } .row input[type=text], .row input[type=email], .row input[type=password], .row input[type=search], .row input[type=date], .row select { width:100%; }
 .actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; align-items:center; }
-@media (max-width:640px) { .home-acts { display:grid; grid-template-columns:1fr 1fr; align-items:stretch; } .home-acts .btn { padding:8px 6px; justify-content:center; text-align:center; } }
+/* เมนูลัดหน้าหลัก: แถบสีประจำเมนูไล่จากเขียวไปฟ้า */
+.home-acts { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:10px; margin-top:12px; }
+.tile { display:block; padding:10px 14px; min-height:44px; background:var(--card); color:var(--text); border:1px solid var(--line); border-left:5px solid var(--tone, var(--brand)); border-radius:12px; text-decoration:none; box-shadow:0 1px 2px rgba(20,50,43,.08), 0 4px 12px rgba(20,50,43,.07); }
+.tile b { display:block; font-weight:600; color:var(--brand); } .tile span { display:block; font-size:15px; line-height:1.45; color:var(--muted); }
+@media (hover:hover) { .tile:hover { border-color:var(--tone, var(--brand)); background:var(--brand-soft); } } .tile:active { background:var(--brand-soft); box-shadow:none; }
+.t-report { --tone:#3f8a5c; } .t-plan { --tone:#2f8577; } .t-oop { --tone:#2b7f92; } .t-restrict { --tone:#3a77a8; }
 
 .chip { display:inline-block; background:var(--chip); border-radius:12px; padding:1px 10px; margin:2px 3px 2px 0; font-size:13px; }
 .badge { display:inline-block; border-radius:12px; padding:1px 10px; font-size:13px; font-weight:600; border:1px solid var(--line); white-space:nowrap; }

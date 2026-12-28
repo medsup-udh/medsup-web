@@ -103,7 +103,7 @@
       if (g.responses) g.responses.forEach(function (x, i) { view.appendChild(responseCard(g, x, i + 1, g.responses.length > 3)); });
       if (g.unit_score && g.unit_score.n) view.appendChild(el('div', 'คะแนนของหน่วยงาน (เฉลี่ยร้อยละของ ' + g.unit_score.n + ' ใบ): ' + pct(g.unit_score.pct), 'card score-line'));
       if (!g.can_submit) {
-        view.appendChild(el('div', g.moved_in_after_open ? 'คุณเลือกหน่วยงานนี้หลังรอบเปิด ให้คนเดิมของหน่วยงานประเมิน หรือแจ้งพัสดุ'
+        view.appendChild(el('div', g.moved_in_after_open ? 'ท่านเลือกหน่วยงานนี้หลังรอบเปิด ให้คนเดิมของหน่วยงานประเมิน หรือแจ้งพัสดุ'
                                                          : g.status === 'OPEN' ? 'ยังส่งใบนี้ไม่ได้' : 'รอบนี้ปิดแล้ว', 'card notice'));
         return;
       }
@@ -210,7 +210,7 @@
     var form = el('form', null, 'card scoreform', { novalidate: 'novalidate', autocomplete: 'off' }), picks = saved.picks || {}, errs = [];
     var summary = el('p', null, 'score-line', { 'aria-live': 'polite' });
     add(form, el('h2', 'ใบประเมิน'));
-    if (g.on_behalf) form.appendChild(el('div', 'คุณกำลังบันทึกแทนหน่วยงาน ' + g.department_name + ' เลือกตำแหน่งตามใบที่ได้รับ', 'notice'));
+    if (g.on_behalf) form.appendChild(el('div', 'ท่านกำลังบันทึกแทนหน่วยงาน ' + g.department_name + ' เลือกตำแหน่งตามใบที่ได้รับ', 'notice'));
     function persist() { sstore(key, { picks: picks, suggestion: sug.value, pos: pos }); }
     function current() {
       var vals = g.criteria.map(function (q, i) { return picks[i] === 'na' ? null : (typeof picks[i] === 'number' ? picks[i] : undefined); });
@@ -251,7 +251,7 @@
       posErr.textContent = pos ? '' : 'ยังไม่ได้เลือก';
       if (first >= 0) { form.querySelectorAll('fieldset.crit')[first].scrollIntoView({ block: 'center' }); return; }
       if (!pos) { posBox.scrollIntoView({ block: 'center' }); return; }
-      if (!window.confirm('ส่งผลประเมิน? ส่งแล้วแก้เองไม่ได้ (ถ้าผิด แจ้งพัสดุ)')) return;
+      if (!window.confirm('ส่งผลประเมิน? ส่งแล้วแก้เองไม่ได้ (หากกรอกผิด กรุณาแจ้งงานพัสดุ)')) return;
       var payload = { assignment_id: g.assignment_id, scores: vals, suggestion: sug.value.trim(), evaluator_position: pos };
       var s = JSON.stringify(payload); if (s !== sig) { sig = s; rid = A.newRequestId(); }   // กดซ้ำหลังเน็ตหลุด = คำขอเดิม ไม่เกิดใบซ้ำ
       guard(send, function () {
@@ -274,7 +274,7 @@
     function addUnit(id) {
       if (sel[id] || !deptById[id]) return;
       var qty = el('input', null, '', { type: 'number', min: '0', step: '1', placeholder: 'จำนวน', 'aria-label': 'จำนวนตัวอย่าง ' + deptById[id].name, class: 'qty' });
-      var rm = el('button', '×', 'chip-x', { type: 'button', 'aria-label': 'เอาออก ' + deptById[id].name });
+      var rm = el('button', '×', 'chip-x', { type: 'button', 'aria-label': 'นำออก ' + deptById[id].name });
       var chip = add(el('span', null, 'chip unit'), el('span', deptById[id].name), qty, locked ? null : rm);
       rm.addEventListener('click', function () { removeUnit(id); syncChecks(); });
       if (locked) qty.disabled = true;
@@ -393,8 +393,8 @@
         var t = templates.filter(function (x) { return x.item_code && x.item_code === it.code; })[0]; if (t) c.tpl.value = t.id;
       });
       c.picker = unitPicker(depts, sets, src ? src.units : [], locked, function () { return c.item.value.split(' · ')[0]; });
-      var rmItem = el('button', 'เอารายการนี้ออก', 'danger small', { type: 'button' });
-      rmItem.addEventListener('click', function () { if (!window.confirm('เอารายการนี้ออก?')) return; cards.splice(cards.indexOf(c), 1); card.remove(); renumber(); });
+      var rmItem = el('button', 'นำรายการนี้ออก', 'danger small', { type: 'button' });
+      rmItem.addEventListener('click', function () { if (!window.confirm('นำรายการนี้ออก?')) return; cards.splice(cards.indexOf(c), 1); card.remove(); renumber(); });
       function f(label, input, key, req) { c.errs[key] = el('div', null, 'ferr'); return add(el('div', null, 'f'), add(el('label', label + (req ? ' *' : '')), input), c.errs[key]); }
       add(card, f('วัสดุการแพทย์', c.item, 'item_name', true), add(el('div', null, 'row'), f('ผู้ขาย', c.vendor, 'vendor_text', true), f('ชื่อผลิตภัณฑ์/ยี่ห้อ', c.product, 'product_name')),
           add(el('div', null, 'row'), f('เหตุที่ประเมิน', c.reason, 'reason', true), f('แบบประเมิน', c.tpl, 'template_id', true)),

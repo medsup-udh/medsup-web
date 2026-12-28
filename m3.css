@@ -22,8 +22,11 @@ ol.steps li { margin:2px 0; line-height:1.6; }
 .unit-group .check.group { padding-left:0; }
 .hidden { display:none !important; }
 /* เข้าสู่ระบบด้วยบัญชีหน่วยงาน */
-.unitlogin { margin-top:18px; padding-top:14px; border-top:1px solid var(--line); }
-.unitlogin h3 { margin:0 0 2px; font-size:17px; }
+#login-result:empty { margin:0; }
+.phrase { display:inline-block; margin-right:.35em; }
+.login-help { margin:14px 0 0; }
+.login-switch { margin:14px 0 0; padding-top:14px; border-top:1px solid var(--line); font-size:15px; }
+.login-switch a { display:inline-block; padding:6px 0; }
 code.secret { font-size:20px; letter-spacing:1px; padding:2px 8px; background:var(--card); border:1px dashed var(--line); border-radius:8px; user-select:all; }
 /* เอกสารจากผู้ขายในใบประเมิน */
 .evaldoc { display:flex; gap:12px; align-items:center; justify-content:space-between; padding:10px 0; border-top:1px solid var(--line); }

@@ -14,7 +14,7 @@
     in_use: 'มีคำขอในรอบนี้แล้ว เปลี่ยนเลขรอบไม่ได้', round_not_closed: 'ต้องปิดรอบประเมินก่อน', no_result: 'ยังไม่มีหน่วยงานส่งผลประเมิน' });
 
   var ST = { SUBMITTED: 'รอพัสดุตรวจ', RETURNED: 'ส่งกลับให้แก้ไข', EVALUATING: 'กำลังทดลองใช้', APPROVED: 'อนุมัติผลแล้ว', REJECTED: 'ไม่รับพิจารณา' };
-  var KIND = { photo: 'รูปวัสดุ', spec: 'คุณลักษณะเฉพาะ (สเปก)', quote: 'ใบเสนอราคา', catalog: 'แค็ตตาล็อก', iso: 'ใบรับรอง ISO', other: 'เอกสารอื่น' };
+  var KIND = { photo: 'รูปวัสดุ', spec: 'คุณลักษณะเฉพาะ', quote: 'ใบเสนอราคา', catalog: 'แค็ตตาล็อก', iso: 'ใบรับรอง ISO', other: 'เอกสารอื่น' };
   function portalUrl() { var u = new URL('vendor.html', location.href); u.hash = ''; u.search = ''; return u.href; }
   function badge(s) { return el('span', ST[s] || s, 'badge s-' + (s === 'APPROVED' ? 'CLOSED' : s === 'EVALUATING' ? 'OPEN' : s)); }
   function failLine(box, r) {
