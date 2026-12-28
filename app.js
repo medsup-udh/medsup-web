@@ -120,7 +120,7 @@
           netRetries++;
           return new Promise(function (res) { setTimeout(res, 1500); }).then(function () { return attempt(n); });
         }
-        if (!r.ok && r.code === 'UNAUTHENTICATED' && session) signedOut('เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง');
+        if (!r.ok && r.code === 'UNAUTHENTICATED' && session) sessionExpired();
         return r;
       });
     }
@@ -207,7 +207,7 @@
   function sessSave() { try { sessionStorage.setItem(SESS_KEY, JSON.stringify({ session: session, profile: me })); } catch (e) { /* ข้าม */ } }
   function sessDrop() { try { sessionStorage.removeItem(SESS_KEY); } catch (e) { /* ข้าม */ } }
   function startSession(data) {
-    session = data.session; me = data.profile; forgetJoinCode(); sessSave();
+    session = data.session; me = data.profile; forgetJoinCode(); sessSave(); clearDrafts(me);   // เข้าด้วยบัญชีอื่น: ลบร่างของบัญชีก่อนหน้า
     $('login-result').textContent = '';
     if ($('login-area').querySelector('form.joinform')) { clear($('login-area')); window.MedsupInitGoogle(); }   // ออกจากระบบแล้วต้องเห็นปุ่ม Google ไม่ใช่ฟอร์มเดิม
     enterApp();
@@ -260,15 +260,42 @@
     });
   }
 
-  /** ร่างที่พิมพ์ค้างในแท็บ (ฟอร์มรายงาน/ใบประเมิน) ลบทิ้งตอนออกจากระบบ — คอมกลางของหอ คนถัดไปต้องไม่เห็นหรือส่งในนามคนก่อน */
-  function clearDrafts() {
-    try {
-      var ks = []; for (var i = 0; i < sessionStorage.length; i++) ks.push(sessionStorage.key(i));
-      ks.forEach(function (k) { if (/^(m1form|m2form|m4form):/.test(k)) sessionStorage.removeItem(k); });
-    } catch (e) { /* ไม่มีที่เก็บก็ไม่มีอะไรให้ลบ */ }
+  /* ---------- ร่างที่พิมพ์ค้างในแท็บ (sessionStorage) ----------
+     กดออกจากระบบเอง หรือเข้าด้วยบัญชีอื่น = ลบ (คอมกลางของหอ คนถัดไปต้องไม่เห็นหรือส่งในนามคนก่อน) · หมดเวลา = เก็บไว้ให้บัญชีเดิมทำต่อ */
+  var DRAFT_KEY = /^(m1form|m2form|m4form|m5form|m6form):([^:]*):/;
+  function draftKeys() { try { return Object.keys(sessionStorage).filter(function (k) { return DRAFT_KEY.test(k); }); } catch (e) { return []; } }
+  function draftOwner(k, u) { var o = DRAFT_KEY.exec(k)[2]; return !!u && (o === u.user_id || o === u.email); }
+  /** ลบร่างทั้งหมด · ระบุ keepFor = เก็บเฉพาะร่างของบัญชีนั้น */
+  function clearDrafts(keepFor) { draftKeys().forEach(function (k) { if (!draftOwner(k, keepFor)) storeDel(k); }); }
+  var draftLive = null;   // ตัวเก็บร่างของฟอร์มที่เปิดอยู่ (มีได้ครั้งละ 1 หน้า)
+  /**
+   * เก็บร่างหลังหยุดพิมพ์ 0.4 วินาที และเก็บทันทีเมื่อออกจากหน้า/รีเฟรช/หมดเวลา
+   * o.key() ชื่อที่เก็บ · o.read() ค่าทั้งฟอร์ม · o.version() รุ่นของเอกสาร · o.files() จำนวนไฟล์ที่เลือกแต่ยังไม่แนบ (ถ้ามี)
+   */
+  function draftKeeper(o) {
+    var t = null, off = false, k = {
+      touch: function () { if (off) return; clearTimeout(t); t = setTimeout(k.flush, 400); },
+      flush: function () { if (t === null || off) return; clearTimeout(t); t = null; storeSet(o.key(), { version: o.version(), values: o.read() }); },
+      drop: function () { clearTimeout(t); t = null; storeDel(o.key()); },
+      stop: function () { clearTimeout(t); t = null; off = true; },
+      files: function () { return o.files ? o.files() : 0; }
+    };
+    return (draftLive = k);
   }
-  function signedOut(msg) {
-    clearDrafts(); sessDrop();
+  function leaveDraft(discard) { var k = draftLive; draftLive = null; if (!k) return; if (!discard) k.flush(); k.stop(); }
+  window.addEventListener('pagehide', function () { if (draftLive) draftLive.flush(); });
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden' && draftLive) draftLive.flush(); });
+
+  /** หมดเวลาเข้าระบบ: ไม่ลบร่าง เก็บข้อความล่าสุดก่อน แล้วบอกตามจริงว่ามีอะไรค้าง */
+  function sessionExpired() {
+    var files = (draftLive && draftLive.files()) || [].some.call($('view').querySelectorAll('input[type=file]'), function (i) { return i.files.length; });
+    leaveDraft(false);
+    var mine = draftKeys().some(function (k) { return draftOwner(k, me); });
+    signedOut('เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง' + (mine ? ' ข้อความที่พิมพ์ไว้ยังอยู่ในแท็บนี้' : '') + (files ? ' ไฟล์ที่เลือกไว้แต่ยังไม่ได้แนบ ต้องเลือกใหม่' : ''), true);
+  }
+  function signedOut(msg, keepDrafts) {
+    leaveDraft(!keepDrafts); if (!keepDrafts) clearDrafts();
+    sessDrop();
     session = null; me = null; rolesAvailable = []; viewToken++;
     Object.keys(masterCache).forEach(function (k) { delete masterCache[k]; });
     ['who', 'logout', 'nav', 'view'].forEach(function (id) { $(id).classList.add('hidden'); });
@@ -323,7 +350,7 @@
               pages: PAGES, detail: {}, label: function (k) { return k; } };
   EXT.app = { thaiDate: thaiDate, thaiDigits: thaiDigits, digitsIn: digitsIn, n2: n2, newRequestId: newRequestId, route: function () { return route(); }, askComment: askComment,
               loadMaster: loadMaster, dataList: dataList, docTable: docTable, errLine: errLine, todayYmd: todayYmd, fieldText: fieldText,
-              startSession: function (d) { return startSession(d); },
+              startSession: function (d) { return startSession(d); }, draftKeeper: draftKeeper, draftGet: storeGet,
               consts: function () { return { M2_SCALE: M2_SCALE, M2_REASON: M2_REASON, POSITIONS: POSITIONS }; } };
   (window.MEDSUP_PLUGINS || []).forEach(function (fn) { try { fn(EXT); } catch (e) { console.error('plugin', e); } });
 
@@ -340,6 +367,7 @@
     var page = PAGES.filter(function (p) { return p.path === parts[0]; })[0];
     if (!page || !allowed(page)) { location.hash = '#/'; return; }
     [].forEach.call($('nav').querySelectorAll('a'), function (a) { if (a.dataset.path === page.path) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    leaveDraft(false);   // ออกจากฟอร์ม: เก็บข้อความท้ายสุดก่อนล้างหน้า
     var view = clear($('view')); var token = ++viewToken;
     page.render(view, parts.slice(1), function () { return token === viewToken; });
     window.scrollTo(0, 0);
@@ -1040,14 +1068,14 @@
       apply(saved.values);
       clear(restored); restored.classList.remove('hidden');
       var undo = el('button', 'ล้าง', 'secondary small', { type: 'button' });
-      undo.addEventListener('click', function () { storeDel(draftKey); apply(serverValues()); restored.classList.add('hidden'); });
+      undo.addEventListener('click', function () { keeper.drop(); apply(serverValues()); restored.classList.add('hidden'); });
       add(restored, document.createTextNode('กู้ข้อความที่พิมพ์ค้างไว้แล้ว '), undo);
     }
-    var t = null;
+    var keeper = draftKeeper({ key: function () { return draftKey; }, version: function () { return st.version; }, read: snapshot, files: function () { return st.files.length; } });
     form.addEventListener('input', function (ev) {
       var k = ev.target && ev.target.id ? ev.target.id.replace(/^m1-/, '') : '';
       if (errBox[k]) { errBox[k].textContent = ''; ev.target.removeAttribute('aria-invalid'); }   // แก้ช่องไหน ข้อความเตือนของช่องนั้นหาย
-      clearTimeout(t); t = setTimeout(function () { storeSet(draftKey, { version: st.version, values: snapshot() }); }, 400);
+      keeper.touch();
     });
 
     // ---- ตรวจ / รวบรวมข้อมูล ----
@@ -1098,7 +1126,7 @@
         if (!r.ok) return r;
         var wasCreate = !st.docId;
         st.docId = r.data.document_id; st.version = r.data.version; st.docVersion = r.data.doc_version;
-        storeDel(draftKey);
+        keeper.drop();
         if (wasCreate) {
           var sig = st.createSig; st.createRid = null; st.createSig = null;
           draftKey = 'm1form:' + me.user_id + ':' + st.docId;
@@ -1455,15 +1483,15 @@
       apply(saved.values);
       clear(restored); restored.classList.remove('hidden');
       var undo = el('button', 'ล้าง', 'secondary small', { type: 'button' });
-      undo.addEventListener('click', function () { storeDel(draftKey); apply(serverValues()); restored.classList.add('hidden'); });
+      undo.addEventListener('click', function () { keeper.drop(); apply(serverValues()); restored.classList.add('hidden'); });
       add(restored, document.createTextNode('กู้ข้อความที่พิมพ์ค้างไว้แล้ว '), undo);
     }
-    var t = null;
+    var keeper = draftKeeper({ key: function () { return draftKey; }, version: function () { return st.version; }, read: snapshot });
     form.addEventListener('input', function (ev) {
       var k = ev.target && ev.target.id ? ev.target.id.replace(/^m4-/, '') : '';
       if (errBox[k]) { errBox[k].textContent = ''; ev.target.removeAttribute('aria-invalid'); }
       if (k !== 'facts') refreshAuto();
-      clearTimeout(t); t = setTimeout(function () { storeSet(draftKey, { version: st.version, values: snapshot() }); }, 400);
+      keeper.touch();
     });
 
     // ---- ตรวจ / รวบรวมข้อมูล ----
@@ -1511,7 +1539,7 @@
         if (!r.ok) return r;
         var wasCreate = !st.docId;
         st.docId = r.data.document_id; st.version = r.data.version; st.docVersion = r.data.doc_version;
-        storeDel(draftKey);
+        keeper.drop();
         if (wasCreate) {
           var sig = st.createSig; st.createRid = null; st.createSig = null;
           draftKey = 'm4form:' + me.user_id + ':' + st.docId;
@@ -2405,8 +2433,8 @@
         var grant = el('button', 'ให้บทบาท', 'secondary small', { type: 'button' }), revoke = el('button', 'ถอนบทบาท', 'secondary small', { type: 'button' }), tog = el('button', u.is_active ? 'ปิดใช้งาน' : 'เปิดใช้งาน', 'secondary small', { type: 'button' });
         [grant, revoke, tog].forEach(function (b) { b.style.margin = '2px'; });
         grant.addEventListener('click', function () { act(grant, 'users.grant_role', { user_id: u.id, role: sel.value }); });
-        revoke.addEventListener('click', function () { act(revoke, 'users.revoke_role', { user_id: u.id, role: sel.value }); });
-        tog.addEventListener('click', function () { act(tog, 'users.set_active', { id: u.id, version: u.version, is_active: !u.is_active }); });
+        revoke.addEventListener('click', function () { if (window.confirm('ถอนบทบาท ' + sel.value + ' ของ "' + u.full_name + '"?')) act(revoke, 'users.revoke_role', { user_id: u.id, role: sel.value }); });
+        tog.addEventListener('click', function () { if (!u.is_active || window.confirm('ปิดใช้งาน "' + u.full_name + '"? คนนี้จะเข้าระบบไม่ได้')) act(tog, 'users.set_active', { id: u.id, version: u.version, is_active: !u.is_active }); });
         [sel, grant, revoke, tog].forEach(function (x) { c4.appendChild(x); });
         add(tr, c1, c2, el('td', u.is_active ? 'ใช้งานอยู่' : 'ปิดใช้งาน'), c4); tb.appendChild(tr);
       });
@@ -2498,7 +2526,7 @@
     if (!saved || !saved.session || !saved.profile) return;
     session = saved.session; me = saved.profile;
     callApi('auth.whoami').then(function (r) {
-      if (!r.ok && r.code !== 'NETWORK' && r.code !== 'BUSY') { if (session) signedOut(r.code === 'UNAUTHENTICATED' ? 'เซสชันหมดอายุ กรุณาเข้าสู่ระบบอีกครั้ง' : ''); return; }
+      if (!r.ok && r.code !== 'NETWORK' && r.code !== 'BUSY') { if (session) signedOut(''); return; }   // หมดเวลา: callApi จัดการแล้ว
       if (!r.ok) { enterApp(); return; }   // เน็ตสะดุด: ใช้ข้อมูลเดิมไปก่อน
       me = r.data; sessSave(); enterApp();
     });

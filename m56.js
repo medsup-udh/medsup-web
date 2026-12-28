@@ -117,22 +117,21 @@
   }
   function nameKey(s) { return String(s || '').replace(/\s+/g, '').replace(/^(นาย|นางสาว|นาง|น\.ส\.|ดร\.|นพ\.|พญ\.)/, ''); }
 
-  function committeeBox(container, init, initMethod) {
+  function committeeBox(container, init, initMethod, onEdit) {
     var data = { tor: (init && init.tor) || [], eval: (init && init.eval) || [], inspect: (init && init.inspect) || [] };
     var method = initMethod || null, total = 0, sameTor = false;
     var adv = el('div', null, 'notice'), body = el('div'), warn = el('div', null, 'ferr');
     var reuse = el('button', 'ใช้รายชื่อกรรมการชุดล่าสุด', 'secondary small', { type: 'button' });
-    reuse.addEventListener('click', function () { var last = store('committees'); if (!last) { toast('ยังไม่มีรายชื่อที่เคยใช้'); return; } collect(); data = last; render(); });
+    reuse.addEventListener('click', function () { var last = store('committees'); if (!last) { toast('ยังไม่มีรายชื่อที่เคยใช้'); return; } collect(); data = { tor: (last.tor || []).slice(), eval: (last.eval || []).slice(), inspect: (last.inspect || []).slice() }; sameTor = false; render(); if (onEdit) onEdit(); });
     add(container, adv, add(el('div', null, 'actions'), reuse), body, warn);
+    function named(list) { return (list || []).filter(function (m) { return m && String(m.name || '').trim(); }); }
+    /* data เก็บทุกแถวตามที่พิมพ์ รวมแถวที่มีแต่ตำแหน่ง และแถวที่ซ่อนอยู่ช่วงวงเงินลดลงชั่วคราว · ตัดแถวว่างตอนส่ง (get) */
     function collect() {
       [].forEach.call(body.querySelectorAll('[data-set]'), function (box) {
-        var k = box.getAttribute('data-set'); data[k] = [];
-        [].forEach.call(box.querySelectorAll('.mrow'), function (r) {
-          var n = r.querySelector('.mn').value.trim(), p = r.querySelector('.mp').value.trim();
-          if (n) data[k].push({ name: n, position: p });
-        });
+        var k = box.getAttribute('data-set');
+        [].forEach.call(box.querySelectorAll('.mrow'), function (r, i) { data[k][i] = { name: r.querySelector('.mn').value, position: r.querySelector('.mp').value }; });
       });
-      if (sameTor && data.eval.length) data.tor = data.eval.slice();
+      if (sameTor && named(data.eval).length) data.tor = data.eval.slice();
     }
     function render() {
       var a = advice(total, method);
@@ -152,7 +151,6 @@
           if (sameTor) { body.appendChild(box); return; }
         }
         var n = a.size;   // วงเงิน ≤100,000 = 1 ท่าน · เกิน = 3 ท่าน (ไม่ให้เกิน)
-        if (data[k].length > n) data[k] = data[k].slice(0, n);
         for (var i = 0; i < n; i++) {
           var m = data[k][i] || {}, row = el('div', null, 'row mrow');
           var nm = input('text', { maxlength: '150', class: 'mn', placeholder: (i === 0 && a.size > 1 ? 'ประธาน: ' : 'กรรมการ: ') + 'ชื่อ-สกุล' }); nm.value = m.name || '';
@@ -168,8 +166,8 @@
     function checkOverlap() {
       collect(); clear(warn);
       if (!advice(total, method).big) return;
-      var ev = {}; data.eval.forEach(function (m) { ev[nameKey(m.name)] = true; });
-      var dup = data.inspect.filter(function (m) { return ev[nameKey(m.name)]; });
+      var ev = {}; named(data.eval).forEach(function (m) { ev[nameKey(m.name)] = true; });
+      var dup = named(data.inspect).filter(function (m) { return ev[nameKey(m.name)]; });
       if (dup.length) warn.textContent = 'ซ้ำกันระหว่างพิจารณาผลกับตรวจรับ: ' + dup.map(function (m) { return m.name; }).join(', ');
     }
     render();
@@ -177,10 +175,13 @@
       setTotal: function (t) { collect(); total = t; render(); },
       get: function () {
         collect(); var a = advice(total, method), out = { tor: [], eval: [], inspect: [] };
-        a.sets.forEach(function (k) { out[k] = data[k].slice(0, a.size); });
+        a.sets.forEach(function (k) { out[k] = named(data[k].slice(0, a.size)).map(function (m) { return { name: m.name.trim(), position: String(m.position || '').trim() }; }); });
         if (out.tor.length || out.inspect.length) store('committees', out);
         return out;
       },
+      /* สำหรับเก็บร่าง: อ่านอย่างเดียว ไม่เขียน "รายชื่อชุดล่าสุด" ลงเครื่อง */
+      read: function () { collect(); return JSON.parse(JSON.stringify({ sets: data, same: sameTor })); },
+      load: function (v) { v = JSON.parse(JSON.stringify(v)); data = v.sets; sameTor = !!v.same; render(); },
       method: function () { return null; }   // วิธีจัดซื้อ: พัสดุพิจารณาเอง
     };
   }
@@ -192,17 +193,46 @@
       if (c[3] === 'other' && !otherHead) { otherHead = true; container.appendChild(el('div', 'อื่นๆ', 'lbl-sm')); }
       var l = check(c[1] + (c[2] === module ? ' *' : ''), init && init[c[0]]); boxes[c[0]] = l.box; container.appendChild(l);
     });
-    return { get: function () { var o = {}; Object.keys(boxes).forEach(function (k) { o[k] = boxes[k].checked; }); return o; } };
+    return { get: function () { var o = {}; Object.keys(boxes).forEach(function (k) { o[k] = boxes[k].checked; }); return o; }, set: function (v) { Object.keys(boxes).forEach(function (k) { boxes[k].checked = !!v[k]; }); } };
   }
 
   /* ---------- Menu 6 ยืนยันแผน: แบบฟอร์ม ---------- */
-  /* กันข้อมูลหาย: กรอกแล้วยังไม่บันทึก แล้วปิดแท็บ/รีเฟรช → เบราว์เซอร์ถามก่อน (ไม่เก็บร่างในเครื่อง เพราะเครื่องในหอผู้ป่วยใช้ร่วมกัน) */
+  /* กันข้อมูลหาย: กรอกแล้วยังไม่บันทึก แล้วปิดแท็บ/รีเฟรช → เบราว์เซอร์ถามก่อน (ร่างเก็บเฉพาะในแท็บ ปิดแท็บแล้วหาย เพราะเครื่องในหอผู้ป่วยใช้ร่วมกัน) */
   function guardLeave(view, alive) {
     var dirty = false;
     view.addEventListener('input', function () { dirty = true; }); view.addEventListener('change', function () { dirty = true; });
     function h(e) { if (!alive()) { window.removeEventListener('beforeunload', h); return; } if (dirty) { e.preventDefault(); e.returnValue = ''; } }
     window.addEventListener('beforeunload', h);
   }
+  function rawNum(v) { return v === null || v === undefined ? '' : String(v); }
+  /**
+   * ร่างของฟอร์มขอซื้อ (m5form / m6form) เก็บใน sessionStorage ผูกกับผู้ใช้และเอกสาร
+   * o: form, st {id, version}, key 'm5form'|'m6form', snapshot(), apply(values), skip [ช่องที่ไม่ใช่เนื้อหา เช่น ค้นหา]
+   */
+  function formDraft(o) {
+    var st = o.st, base = o.snapshot(), note = el('div', null, 'notice hidden', { role: 'status' });
+    o.form.insertBefore(note, o.form.firstChild);
+    var keeper = X.app.draftKeeper({ key: key, version: function () { return st.version; }, read: o.snapshot });
+    function key() { return o.key + ':' + X.me().user_id + ':' + (st.id || 'new'); }
+    var saved = X.app.draftGet(key());
+    if (saved && saved.values && (saved.version || null) === (st.version || null)) {   // รุ่นไม่ตรง = มีคนแก้จากที่อื่นแล้ว ใช้ข้อมูลจากเซิร์ฟเวอร์
+      o.apply(saved.values);
+      var undo = el('button', 'ล้าง', 'secondary small', { type: 'button' });
+      undo.addEventListener('click', function () { keeper.drop(); o.apply(base); note.classList.add('hidden'); });
+      add(note, document.createTextNode('กู้ข้อความที่พิมพ์ค้างไว้แล้ว '), undo); note.classList.remove('hidden');
+    }
+    function onEdit(ev) { if ((o.skip || []).indexOf(ev.target) < 0) keeper.touch(); }
+    o.form.addEventListener('input', onEdit); o.form.addEventListener('change', onEdit);
+    return {
+      touch: keeper.touch, snap: o.snapshot,
+      /* บันทึกสำเร็จ: ลบร่างเดิม เปลี่ยนไปใช้เลขเอกสารและรุ่นใหม่ · ถ้าพิมพ์เพิ่มระหว่างรอบันทึก เก็บส่วนนั้นเป็นร่างต่อ */
+      saved: function (sent, r) {
+        keeper.drop(); st.id = r.document_id; st.version = r.version; base = sent; note.classList.add('hidden');
+        if (JSON.stringify(o.snapshot()) !== JSON.stringify(sent)) keeper.touch();
+      }
+    };
+  }
+
   function pagePlanForm(view, parts, alive) {
     guardLeave(view, alive);
     var docId = parts[0] ? decodeURIComponent(parts[0]) : null;
@@ -239,8 +269,9 @@
       var search = input('search', { placeholder: 'พิมพ์รหัสหรือชื่อรายการ', 'aria-label': 'ค้นหารายการในแผน' });
       var list = el('div', null, 'pick56'), sumLine = el('div', null, 'p-sum56'), tabs = el('div', null, 'tabs56', { role: 'group', 'aria-label': 'แสดงรายการ' });
       add(linesSec, el('p', 'ติ๊กรายการที่ต้องการซื้อ แล้วกรอก 3 ช่องที่เปิดขึ้นใต้รายการนั้น', 'lead56'), search, tabs, list, sumLine);
-      var lines = (cur ? cur.lines : []).map(function (l) { return { plan_item_id: l.plan_item_id, qty: l.qty, unit_price: l.unit_price, stock_on_hand: l.stock_on_hand, use_per_month: l.use_per_month }; });
+      var lines = (cur ? cur.lines : []).map(function (l) { return { plan_item_id: l.plan_item_id, qty: l.qty, unit_price: l.unit_price, stock_on_hand: l.stock_on_hand, use_per_month: l.use_per_month, raw: [rawNum(l.stock_on_hand), rawNum(l.use_per_month), rawNum(l.qty)] }; });   // raw = ตัวหนังสือในช่องตามที่พิมพ์จริง
       var onlySel = lines.length > 0, kept = {}, comm, total = 0;   // แก้ร่าง: เปิดมาเห็นรายการที่เลือกไว้ก่อน · kept = ค่าที่กรอกไว้ก่อนเอาติ๊กออก
+      function readRaw(l) { l.stock_on_hand = num(l.raw[0]); l.use_per_month = num(l.raw[1]); l.qty = num(l.raw[2]); return l; }
       function lineOf(id) { return lines.filter(function (l) { return l.plan_item_id === id; })[0]; }
 
       /* หน่วยงาน: หลังบ้านส่งมาเฉพาะรายการของตนเอง ไม่มีตัวเลือกอื่น · พัสดุ: เลือกดูทั้งแผนหรือตามหน่วยงานได้ */
@@ -272,9 +303,9 @@
         row.appendChild(head); var body = null;
         function sync(focus) {
           var l = lineOf(p.id); c.checked = !!l; row.className = 'pk' + (l ? ' on' : ''); if (body) { body.remove(); body = null; } if (!l) return;
-          body = el('div', null, 'pk-b'); var st = numInput(l.stock_on_hand), use = numInput(l.use_per_month), q = numInput(l.qty), res = el('div', null, 'pk-s');
+          body = el('div', null, 'pk-b'); var st = numInput(l.raw[0]), use = numInput(l.raw[1]), q = numInput(l.raw[2]), res = el('div', null, 'pk-s');
           function upd() {
-            l.stock_on_hand = num(st.value); l.use_per_month = num(use.value); l.qty = num(q.value); clear(res);
+            l.raw = [st.value, use.value, q.value]; readRaw(l); clear(res);
             var a = l.qty > 0 && l.unit_price >= 0 ? r2(l.qty * l.unit_price) : null, m = l.use_per_month > 0 && l.qty > 0 ? Math.round(((l.stock_on_hand || 0) + l.qty) / l.use_per_month * 10) / 10 : null;
             if (a !== null) add(res, el('b', money(a) + ' บาท'), m === null ? null : el('span', 'พอใช้ประมาณ ' + m + ' เดือน'));
             if (l.unit_price !== p.price) res.appendChild(el('span', 'ราคาที่บันทึกไว้ ' + money(l.unit_price) + ' บาท', 'muted'));
@@ -288,7 +319,7 @@
           row.appendChild(body); upd(); if (focus) st.focus();
         }
         c.addEventListener('change', function () {
-          if (c.checked) lines.push(kept[p.id] || { plan_item_id: p.id, qty: null, unit_price: p.price, stock_on_hand: null, use_per_month: null });
+          if (c.checked) lines.push(kept[p.id] || { plan_item_id: p.id, qty: null, unit_price: p.price, stock_on_hand: null, use_per_month: null, raw: ['', '', ''] });
           else { kept[p.id] = lineOf(p.id); lines = lines.filter(function (l) { return l.plan_item_id !== p.id; }); }
           sync(true); drawTabs(); recalc();
         });
@@ -321,7 +352,7 @@
       draw(); recalc();
 
       var cs = sec(form, 'คณะกรรมการ');
-      comm = committeeBox(cs, cur && cur.committees, cur && cur.purchase_method); comm.setTotal(total);
+      comm = committeeBox(cs, cur && cur.committees, cur && cur.purchase_method, function () { draft.touch(); }); comm.setTotal(total);
 
       var as = sec(form, 'เอกสารประกอบ');
       var qc = numInput(cur ? cur.quotation_count : null);
@@ -331,11 +362,21 @@
       as.appendChild(fieldBox('หมายเหตุ', note)); as.appendChild(redFlag());
 
       var errs = el('div', null, 'ferr'); form.appendChild(errs);
-      var save = el('button', 'บันทึกร่าง', 'secondary', { type: 'button' }), next = el('button', 'บันทึกแล้วไปแนบไฟล์และส่ง', '', { type: 'submit' });
+      var save = el('button', 'บันทึกร่าง', 'secondary', { type: 'button' }), next = el('button', 'บันทึกแล้วไปแนบไฟล์และส่ง', '', { type: 'button' });
       add(form, add(el('div', null, 'actions'), save, next));
       view.appendChild(form);
 
       var st = { id: docId, version: cur ? cur.version : null, rid: null };
+      var draft = formDraft({ form: form, st: st, key: 'm6form', skip: [search, scope],
+        snapshot: function () {
+          return { phone: phone.value, udn: udn.value, qc: qc.value, note: note.value, checks: checks.get(), comm: comm.read(),
+                   lines: lines.map(function (l) { return { plan_item_id: l.plan_item_id, unit_price: l.unit_price, raw: l.raw.slice() }; }) };
+        },
+        apply: function (v) {
+          phone.value = v.phone; udn.value = v.udn; qc.value = v.qc; note.value = v.note; checks.set(v.checks);
+          lines = v.lines.map(function (l) { return readRaw({ plan_item_id: l.plan_item_id, unit_price: l.unit_price, raw: l.raw.slice() }); });
+          kept = {}; search.value = ''; onlySel = lines.length > 0; draw(); recalc(); comm.load(v.comm);
+        } });
       function payload() {
         var p = { phone: phone.value.trim(), unit_doc_no: udn.value.trim(), lines: lines.map(function (l) { return { plan_item_id: l.plan_item_id, qty: l.qty, unit_price: l.unit_price, stock_on_hand: l.stock_on_hand, use_per_month: l.use_per_month }; }),
                   committees: comm.get(), purchase_method: comm.method(), quotation_count: num(qc.value) === null ? null : Math.round(num(qc.value)),
@@ -348,15 +389,17 @@
         if (p.lines.some(function (l) { return isNaN(l.qty) || isNaN(l.unit_price) || isNaN(l.stock_on_hand) || isNaN(l.use_per_month); })) { toast('มีช่องตัวเลขที่ไม่ถูกต้อง', true); return Promise.resolve(); }
         if (looksLikePatient([p.note]) && !window.confirm('ข้อความอาจมี HN หรือชื่อผู้ป่วย — ห้ามใส่ข้อมูลระบุตัวผู้ป่วย\nกด "ยกเลิก" เพื่อกลับไปแก้ · กด "ตกลง" ถ้าตรวจแล้วไม่มี')) return Promise.resolve();
         store('phone', p.phone);
+        var sent = draft.snap();
         return callApi('m6.save', p).then(function (r) {
           if (!r.ok) { showErrors(errs, r.fields); reportFail(r); return; }
-          clear(errs); st.id = r.data.document_id; st.version = r.data.version; toast('บันทึกแล้ว');
+          clear(errs); draft.saved(sent, r.data); toast('บันทึกแล้ว');
           if (go) location.hash = '#/documents/' + encodeURIComponent(st.id);
           else if (!docId) history.replaceState(null, '', '#/plan/' + encodeURIComponent(st.id));
         });
       }
       save.addEventListener('click', function () { guard(save, function () { return doSave(false); }); });
-      form.addEventListener('submit', function (ev) { ev.preventDefault(); guard(next, function () { return doSave(true); }); });
+      next.addEventListener('click', function () { guard(next, function () { return doSave(true); }); });
+      form.addEventListener('submit', function (ev) { ev.preventDefault(); });   // Enter ในช่องกรอกต้องไม่บันทึก บันทึกได้ทางปุ่มเท่านั้น
     }).catch(function (e) { box.textContent = e.message; });
   }
 
@@ -456,7 +499,7 @@
       add(ls, lbox, add(el('div', null, 'actions'), addBtn), sumLine);
       var lines = (cur ? cur.lines : [{}]).map(function (l) { return { item_id: l.item_id || null, item_name: l.item_name || '', spec: l.spec || '', unit: l.unit || '', qty: l.qty, unit_price: l.unit_price, stock_on_hand: l.stock_on_hand, use_per_month: l.use_per_month }; });
       if (!lines.length) lines.push({});
-      addBtn.addEventListener('click', function () { lines.push({}); renderLines(); });
+      addBtn.addEventListener('click', function () { lines.push({}); renderLines(); draft.touch(); });
       var comm, total = 0;
       function renderLines() {
         clear(lbox);
@@ -466,8 +509,10 @@
           var sp = el('textarea', null, '', { rows: '2', maxlength: '2000' }); sp.value = l.spec || '';
           var un = input('text', { maxlength: '50' }); un.value = l.unit || '';
           var q = numInput(l.qty), pr = moneyInput(l.unit_price), st = numInput(l.stock_on_hand), use = numInput(l.use_per_month);
-          var info = el('div', null, 'muted');
+          var info = el('div', null, 'muted'), ins = [nm, sp, un, q, pr, st, use];
+          if (l.raw) ins.forEach(function (x, k) { x.value = l.raw[k]; });   // ตามที่พิมพ์จริง รวมแถวที่ยังกรอกไม่ครบ
           function upd() {
+            l.raw = ins.map(function (x) { return x.value; });
             var it = itemByLabel[nm.value.trim()];
             l.item_id = it ? it.id : null; l.item_name = it ? '' : nm.value.trim();
             l.spec = sp.value.trim(); l.unit = un.value.trim(); l.qty = num(q.value); l.unit_price = num(pr.value); l.stock_on_hand = num(st.value); l.use_per_month = num(use.value);
@@ -480,8 +525,8 @@
             else if (it && otherCodes[it.code]) info.appendChild(el('div', 'รายการนี้อยู่ในแผนแล้ว แต่ยังไม่ได้ระบุให้หน่วยงานท่าน กรุณาติดต่อกลุ่มงานพัสดุ', 'warn56'));
             recalc();
           }
-          [nm, sp, un, q, pr, st, use].forEach(function (x) { x.addEventListener('input', upd); });
-          var rm = el('button', 'ลบรายการ', 'danger small', { type: 'button' }); rm.addEventListener('click', function () { lines.splice(i, 1); if (!lines.length) lines.push({}); renderLines(); });
+          ins.forEach(function (x) { x.addEventListener('input', upd); });
+          var rm = el('button', 'ลบรายการ', 'danger small', { type: 'button' }); rm.addEventListener('click', function () { lines.splice(i, 1); if (!lines.length) lines.push({}); renderLines(); draft.touch(); });
           add(c, fieldBox('ชื่อรายการ', nm, true, 'มีรหัสในคลัง เลือกจากรายการ · ไม่มี พิมพ์ชื่อเอง'), fieldBox('คุณลักษณะ/ขนาด', sp),
               add(el('div', null, 'row'), fieldBox('หน่วยนับ', un, true), fieldBox('จำนวน', q, true), fieldBox('ราคา/หน่วย (บาท)', pr, true)),
               add(el('div', null, 'row'), fieldBox('คงคลังหน่วยงาน', st), fieldBox('ยอดใช้ต่อเดือน (คาดการณ์)', use, true)), info, add(el('div', null, 'actions'), rm));
@@ -497,7 +542,7 @@
       renderLines();
 
       var cs = sec(form, '5. คณะกรรมการ');
-      comm = committeeBox(cs, cur && cur.committees, cur && cur.purchase_method); comm.setTotal(total);
+      comm = committeeBox(cs, cur && cur.committees, cur && cur.purchase_method, function () { draft.touch(); }); comm.setTotal(total);
       var as = sec(form, '6. เอกสารประกอบ');
       var qc = numInput(cur ? cur.quotation_count : null); as.appendChild(fieldBox('ใบเสนอราคา (จำนวนบริษัท)', qc));
       var checks = checksBox(as, cur ? cur.attach_checks : { pp: true }, 'M5');
@@ -505,11 +550,22 @@
       var note = el('textarea', null, '', { rows: '2', maxlength: '2000' }); note.value = (cur && cur.note) || ''; as.appendChild(fieldBox('หมายเหตุ', note));
 
       var errs = el('div', null, 'ferr'); form.appendChild(errs);
-      var save = el('button', 'บันทึกร่าง', 'secondary', { type: 'button' }), next = el('button', 'บันทึกแล้วไปแนบไฟล์และส่ง', '', { type: 'submit' });
+      var save = el('button', 'บันทึกร่าง', 'secondary', { type: 'button' }), next = el('button', 'บันทึกแล้วไปแนบไฟล์และส่ง', '', { type: 'button' });
       add(form, add(el('div', null, 'actions'), save, next));
       view.appendChild(form);
 
       var st = { id: docId, version: cur ? cur.version : null };
+      var draft = formDraft({ form: form, st: st, key: 'm5form',
+        snapshot: function () {
+          return { phone: phone.value, udn: udn.value, stock: addStock.box.checked, bg: bg.value, reasons: rboxes.map(function (x) { return x[1].checked; }), rtext: rtext.value, reim: reim.value,
+                   schemes: Object.keys(sboxes).filter(function (k) { return sboxes[k].checked; }), sother: sother.value, qc: qc.value, note: note.value, checks: checks.get(), comm: comm.read(),
+                   lines: lines.map(function (l) { return l.raw.slice(); }) };
+        },
+        apply: function (v) {
+          phone.value = v.phone; udn.value = v.udn; addStock.box.checked = v.stock; bg.value = v.bg; rtext.value = v.rtext; reim.value = v.reim; sother.value = v.sother; qc.value = v.qc; note.value = v.note;
+          rboxes.forEach(function (x, i) { x[1].checked = !!v.reasons[i]; }); Object.keys(sboxes).forEach(function (k) { sboxes[k].checked = v.schemes.indexOf(k) >= 0; }); syncSchemes(); checks.set(v.checks);
+          lines = v.lines.map(function (r) { return { raw: r.slice(), qty: num(r[3]), unit_price: num(r[4]), use_per_month: num(r[6]) }; }); renderLines(); recalc(); comm.load(v.comm);
+        } });
       function payload() {
         var p = { phone: phone.value.trim(), unit_doc_no: udn.value.trim(), add_to_stock: addStock.box.checked, background: bg.value.trim(),
                   reason_codes: rboxes.filter(function (x) { return x[1].checked; }).map(function (x) { return x[0]; }), reason_text: rtext.value.trim(),
@@ -527,15 +583,17 @@
         if (p.lines.some(function (l) { return isNaN(l.qty) || isNaN(l.unit_price) || isNaN(l.stock_on_hand) || isNaN(l.use_per_month); })) { toast('มีช่องตัวเลขที่ไม่ถูกต้อง', true); return Promise.resolve(); }
         if (looksLikePatient([p.background, p.reason_text, p.note].concat(p.lines.map(function (l) { return l.spec; }))) && !window.confirm('ข้อความอาจมี HN หรือชื่อผู้ป่วย — ห้ามใส่ข้อมูลระบุตัวผู้ป่วย\nกด "ยกเลิก" เพื่อกลับไปแก้ · กด "ตกลง" ถ้าตรวจแล้วไม่มี')) return Promise.resolve();
         store('phone', p.phone);
+        var sent = draft.snap();
         return callApi('m5.save', p).then(function (r) {
           if (!r.ok) { showErrors(errs, r.fields); reportFail(r); return; }
-          clear(errs); st.id = r.data.document_id; st.version = r.data.version; toast('บันทึกแล้ว');
+          clear(errs); draft.saved(sent, r.data); toast('บันทึกแล้ว');
           if (go) location.hash = '#/documents/' + encodeURIComponent(st.id);
           else if (!docId) history.replaceState(null, '', '#/oop/' + encodeURIComponent(st.id));
         });
       }
       save.addEventListener('click', function () { guard(save, function () { return doSave(false); }); });
-      form.addEventListener('submit', function (ev) { ev.preventDefault(); guard(next, function () { return doSave(true); }); });
+      next.addEventListener('click', function () { guard(next, function () { return doSave(true); }); });
+      form.addEventListener('submit', function (ev) { ev.preventDefault(); });   // Enter ในช่องกรอกต้องไม่บันทึก บันทึกได้ทางปุ่มเท่านั้น
     });
   }
 
@@ -605,91 +663,146 @@
     if (md.is_officer || d.officer_opinion || d.funding_source || d.exec_decision) view.appendChild(officerCard(doc, md, refresh));
   }
 
+  /* ---------- กล่องงานพัสดุ: ปุ่มเดียว "บันทึกทั้งหมด" ----------
+     offMem จำช่องที่แก้แล้วยังไม่บันทึก (ในหน่วยความจำ ไม่ลงเครื่อง) ให้ยังอยู่เมื่อหน้าโหลดใหม่หลังบันทึกส่วนอื่น/แนบไฟล์ · เปลี่ยนหน้าแล้วล้าง
+     คืนค่าเฉพาะช่องที่ค่าในระบบยังเหมือนตอนเริ่มแก้ จึงไม่ทับของที่ผู้อื่นเพิ่งบันทึก */
+  var offMem = {};
+  window.addEventListener('hashchange', function () { offMem = {}; });
+  function offOf(doc) { var k = X.me().user_id + ':' + doc.id; return offMem[k] || (offMem[k] = {}); }
+  /** base = ค่าในระบบ · คืน true เมื่อผู้ใช้แก้ช่องนี้จริง (ค่าที่ระบบเติมให้เองไม่นับ) */
+  function track(mem, key, node, base) {
+    base = base === null || base === undefined ? '' : String(base);
+    if (mem[key] && mem[key].base === base) node.value = mem[key].v; else delete mem[key];
+    function on() { mem[key] = { base: base, v: node.value }; }
+    node.addEventListener('input', on); node.addEventListener('change', on);
+    return function () { return !!mem[key] && mem[key].v.trim() !== base.trim(); };
+  }
+  function offDirty(doc) { var m = offOf(doc); return Object.keys(m).some(function (k) { return k.indexOf('exec_') !== 0 && m[k].v.trim() !== m[k].base.trim(); }); }
+
   function officerCard(doc, md, refresh) {
-    var d = md.data, c = el('div', null, 'card doc-part officer'); c.appendChild(el('h2', 'งานพัสดุ'));
-    var editable = md.can_officer_edit; keepGiven(c, md);
+    var d = md.data, c = el('div', null, 'card doc-part officer'), mem = offOf(doc), parts = []; c.appendChild(el('h2', 'งานพัสดุ'));
+    var editable = md.can_officer_edit;
     var opinionLocked = doc.module === 'M6' ? doc.status === 'COMPLETED' : ['WAIT_EXEC', 'APPROVED', 'REJECTED'].indexOf(doc.status) >= 0;
-    var fund = null, op = el('textarea', null, '', { rows: '3', maxlength: '3000' }); op.value = d.officer_opinion || '';
-    if (doc.module === 'M5') { fund = input('text', { maxlength: '300', list: 'dl56-fund' }); fund.value = d.funding_source || ''; }
     if (!editable || opinionLocked) {
       var kv = el('dl', null, 'kv');
       if (doc.module === 'M5') add(kv, el('dt', 'แหล่งเงิน'), el('dd', d.funding_source || '-'));
       add(kv, el('dt', 'ความเห็นพัสดุ'), el('dd', d.officer_opinion || '-'));
       if (d.exec_decision) add(kv, el('dt', 'ผลการพิจารณา'), el('dd', (d.exec_decision === 'APPROVE' ? 'อนุมัติ' : 'ไม่อนุมัติ') + ' · ' + (d.exec_name || '') + ' · ' + ymdThai(d.exec_date) + (d.exec_ref ? ' · ' + d.exec_ref : '')));
       c.appendChild(kv);
-    } else {
-      var fdl = el('datalist', null, '', { id: 'dl56-fund' }); ['เงินบำรุงโรงพยาบาล', 'เงินงบประมาณ', 'เงิน UC', 'เงินกองทุนอื่น'].forEach(function (v) { var o = document.createElement('option'); o.value = v; fdl.appendChild(o); });
-      if (fund) add(c, fdl, fieldBox('แหล่งเงิน (ตามที่กลุ่มงานแผนกำหนด ถ้ามี)', fund, false));
-      c.appendChild(fieldBox('ความเห็นหัวหน้ากลุ่มงานพัสดุ', op, true));
-      var sv = el('button', 'บันทึก', 'secondary', { type: 'button' });
-      sv.addEventListener('click', function () {
-        guard(sv, function () {
-          var p = { document_id: doc.id, version: d.version, officer_opinion: op.value.trim() }; if (fund) p.funding_source = fund.value.trim();
-          return callApi(doc.module === 'M6' ? 'm6.officer.save' : 'm5.officer.save', p).then(function (r) { if (!r.ok) { reportFail(r); return; } toast('บันทึกแล้ว'); return refresh(); });
-        });
-      });
-      c.appendChild(add(el('div', null, 'actions'), sv));
-    }
-    if (editable) c.appendChild(supplyForm(doc, md, refresh));
-    if (editable && doc.module === 'M5' && doc.status === 'WAIT_EXEC') c.appendChild(execForm(doc, refresh));
-    var canStatus = editable && (doc.module === 'M6' ? ['IN_REVIEW', 'COMPLETED'].indexOf(doc.status) >= 0 : doc.status === 'APPROVED');
-    if (canStatus) c.appendChild((doc.module === 'M6' ? givenForm : lineStatusForm)(doc, md, refresh));
+    } else parts.push(opinionForm(c, doc, d, mem));
+    if (!editable) return c;
+    parts.push(supplyForm(c, md, mem));
+    if (doc.module === 'M6' ? ['IN_REVIEW', 'COMPLETED'].indexOf(doc.status) >= 0 : doc.status === 'APPROVED') parts.push((doc.module === 'M6' ? givenForm : lineStatusForm)(c, md, mem));
+    c.appendChild(saveAll(doc, md, mem, parts, refresh));
+    if (doc.module === 'M5' && doc.status === 'WAIT_EXEC') c.appendChild(execForm(doc, mem, refresh));
     return c;
   }
 
+  /* แต่ละส่วนคืน { name, owns(ชื่อช่องจากเซิร์ฟเวอร์), collect(p) } · collect ใส่เฉพาะช่องที่แก้ลงใน p คืน true ถ้ามี หรือ { bad, node } ถ้ากรอกผิด */
+  function opinionForm(c, doc, d, mem) {
+    var op = el('textarea', null, '', { rows: '3', maxlength: '3000' }), fund = null, fundCh = null; op.value = d.officer_opinion || '';
+    if (doc.module === 'M5') {
+      fund = input('text', { maxlength: '300', list: 'dl56-fund' }); fund.value = d.funding_source || ''; fundCh = track(mem, 'fund', fund, d.funding_source);
+      var fdl = el('datalist', null, '', { id: 'dl56-fund' }); ['เงินบำรุงโรงพยาบาล', 'เงินงบประมาณ', 'เงิน UC', 'เงินกองทุนอื่น'].forEach(function (v) { var o = document.createElement('option'); o.value = v; fdl.appendChild(o); });
+      add(c, fdl, fieldBox('แหล่งเงิน (ตามที่กลุ่มงานแผนกำหนด ถ้ามี)', fund, false));
+    }
+    var opCh = track(mem, 'opinion', op, d.officer_opinion);
+    c.appendChild(fieldBox('ความเห็นหัวหน้ากลุ่มงานพัสดุ', op, true));
+    return { name: fund ? 'แหล่งเงินและความเห็น' : 'ความเห็น', owns: /^(officer_opinion|funding_source)$/, collect: function (p) {
+      if (opCh()) p.officer_opinion = op.value.trim(); if (fundCh && fundCh()) p.funding_source = fund.value.trim();
+      return 'officer_opinion' in p || 'funding_source' in p;
+    } };
+  }
+
   /* ชื่อในแบบพิมพ์ส่วนของพัสดุ: หัวหน้ากลุ่มงานพัสดุ (ค่าตั้งต้น) + ผู้รับมอบ (ชื่ออย่างเดียว) */
-  function supplyForm(doc, md, refresh) {
+  function supplyForm(c, md, mem) {
     var s = md.data.supply || {}, f = el('div', null, 'sec'); f.appendChild(el('h3', 'ชื่อในแบบพิมพ์'));
     var hn = input('text', { maxlength: '200' }), hp = input('text', { maxlength: '200' }), as = input('text', { maxlength: '200', list: 'dl56-asg' });
     hn.value = s.name || SUPPLY_HEAD.name; hp.value = s.position === undefined ? SUPPLY_HEAD.position : (s.position || '');
-    as.value = s.assignee_name || store('assignee') || '';
+    var last = s.assignee_name ? '' : (store('assignee') || ''); as.value = s.assignee_name || last;
+    var hnCh = track(mem, 'head', hn, hn.value), hpCh = track(mem, 'headpos', hp, hp.value), asCh = track(mem, 'assignee', as, s.assignee_name);
     var dl = el('datalist', null, '', { id: 'dl56-asg' }); (store('assignees') || []).forEach(function (v) { var o = document.createElement('option'); o.value = v; dl.appendChild(o); });
     add(f, dl, add(el('div', null, 'row'), fieldBox('หัวหน้ากลุ่มงานพัสดุ', hn), fieldBox('ตำแหน่ง', hp)),
         fieldBox('มอบให้ (ชื่อเจ้าหน้าที่จัดซื้อ)', as, false, 'ใส่ชื่ออย่างเดียว ไม่ต้องใส่ตำแหน่ง · เว้นว่างชื่อหัวหน้า = ใช้ค่าตั้งต้น'));
-    var sv = el('button', 'บันทึกชื่อ', 'secondary', { type: 'button' });
-    sv.addEventListener('click', function () {
-      guard(sv, function () {
-        var a = as.value.trim();
-        if (a) { store('assignee', a); var l = (store('assignees') || []).filter(function (x) { return x !== a; }); l.unshift(a); store('assignees', l.slice(0, 8)); }
-        return callApi(doc.module === 'M6' ? 'm6.officer.save' : 'm5.officer.save', { document_id: doc.id, version: md.data.version, supply_head_name: hn.value.trim(), supply_head_position: hp.value.trim(), assignee_name: a })
-          .then(function (r) { if (!r.ok) { reportFail(r); return; } toast('บันทึกแล้ว'); return refresh(); });
-      });
-    });
-    f.appendChild(add(el('div', null, 'actions'), sv));
-    return f;
+    if (last && !mem.assignee) {   // ชื่อจากเอกสารก่อนหน้า: ยังไม่นับว่ากรอก จนกว่าจะยืนยันหรือแก้
+      var use = el('button', 'ใช้ชื่อนี้', 'secondary small', { type: 'button' }), hint = add(el('div', null, 'actions'), el('span', 'ชื่อนี้เติมจากเอกสารก่อนหน้า ยังไม่บันทึกกับเอกสารนี้', 'muted'), use);
+      use.addEventListener('click', function () { as.dispatchEvent(new Event('change')); });
+      function done() { hint.remove(); } as.addEventListener('input', done); as.addEventListener('change', done); f.appendChild(hint);
+    }
+    c.appendChild(f);
+    return { name: 'ชื่อในแบบพิมพ์', owns: /^(supply_head_name|supply_head_position|assignee_name)$/, collect: function (p) {
+      if (hnCh()) p.supply_head_name = hn.value.trim(); if (hpCh()) p.supply_head_position = hp.value.trim(); if (asCh()) p.assignee_name = as.value.trim();
+      return 'supply_head_name' in p || 'supply_head_position' in p || 'assignee_name' in p;
+    } };
   }
 
-  function execForm(doc, refresh) {
+  /** ส่งทุกส่วนในคำขอเดียว: เซิร์ฟเวอร์บันทึกครบทุกส่วนหรือไม่บันทึกเลย */
+  function saveAll(doc, md, mem, parts, refresh) {
+    var sv = el('button', 'บันทึกทั้งหมด', '', { type: 'button' }), err = el('div', null, 'ferr', { role: 'alert' });
+    sv.addEventListener('click', function () {
+      guard(sv, function () {
+        clear(err);
+        var p = { document_id: doc.id, version: md.data.version }, sentParts = [], bad = null;
+        parts.forEach(function (x) { var r = x.collect(p); if (r && r.bad) bad = bad || r; else if (r) sentParts.push(x); });
+        if (bad) { toast(bad.bad, true); err.textContent = bad.bad; bad.node.focus(); return; }
+        if (!sentParts.length) parts.forEach(function (x) { if (x.confirm && x.confirm(p)) sentParts.push(x); });
+        if (!sentParts.length) { toast('ยังไม่มีข้อมูลที่แก้ไข'); return; }
+        var sent = {}; Object.keys(mem).forEach(function (k) { sent[k] = mem[k].v; });
+        return callApi(doc.module === 'M6' ? 'm6.officer.save' : 'm5.officer.save', p).then(function (r) {
+          if (!r.ok) {
+            reportFail(r); if (r.code === 'UNAUTHENTICATED') return;
+            var hit = r.fields ? sentParts.filter(function (x) { return Object.keys(r.fields).some(function (k) { return x.owns.test(k); }); }) : [];
+            err.textContent = 'บันทึกไม่สำเร็จ: ' + (hit.length ? hit : sentParts).map(function (x) { return x.name; }).join(', ') + ' · ' + X.errText(r) + ' · ข้อความที่พิมพ์ยังอยู่ในหน้านี้';
+            return;
+          }
+          if (p.assignee_name) { store('assignee', p.assignee_name); var l = (store('assignees') || []).filter(function (x) { return x !== p.assignee_name; }); l.unshift(p.assignee_name); store('assignees', l.slice(0, 8)); }
+          Object.keys(sent).forEach(function (k) { if (k.indexOf('exec_') === 0 || !mem[k]) return; if (mem[k].v === sent[k]) delete mem[k]; else mem[k].base = sent[k].trim(); });   // พิมพ์เพิ่มระหว่างรอ: เก็บไว้
+          toast('บันทึกแล้ว: ' + sentParts.map(function (x) { return x.name; }).join(', ')); return refresh();
+        });
+      });
+    });
+    return add(el('div', null, 'sec'), err, add(el('div', null, 'actions'), sv));
+  }
+
+  function execForm(doc, mem, refresh) {
     var f = el('div', null, 'sec'); f.appendChild(el('h3', 'บันทึกผลการอนุมัติ (ตามหนังสือที่ลงนามแล้ว)'));
-    var dec = el('select'); [['APPROVE', 'อนุมัติ'], ['REJECT', 'ไม่อนุมัติ']].forEach(function (x) { var o = el('option', x[1]); o.value = x[0]; dec.appendChild(o); });
+    var dec = el('select'); [['', '— เลือกผล —'], ['APPROVE', 'อนุมัติ'], ['REJECT', 'ไม่อนุมัติ']].forEach(function (x) { var o = el('option', x[1]); o.value = x[0]; dec.appendChild(o); });
     var nm = input('text', { maxlength: '200', list: 'dl56-exec' }); var dlx = el('datalist', null, '', { id: 'dl56-exec' });
     ['คณะกรรมการเวชภัณฑ์มิใช่ยา', 'ผู้อำนวยการโรงพยาบาลอุดรธานี', 'รองผู้อำนวยการด้านยุทธศาสตร์และแผนงานโครงการ'].forEach(function (v) { var o = document.createElement('option'); o.value = v; dlx.appendChild(o); });
     var dt = input('date'); dt.value = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
     var ref = input('text', { maxlength: '200', placeholder: 'เช่น เลขที่หนังสือ' }), cm = el('textarea', null, '', { rows: '2', maxlength: '2000' });
-    add(f, dlx, add(el('div', null, 'row'), fieldBox('ผล', dec, true), fieldBox('ผู้พิจารณา', nm, true), fieldBox('วันที่', dt, true)), fieldBox('อ้างอิง', ref), fieldBox('เหตุผล (บังคับเมื่อไม่อนุมัติ)', cm));
+    track(mem, 'exec_dec', dec, ''); track(mem, 'exec_name', nm, ''); track(mem, 'exec_date', dt, dt.value); track(mem, 'exec_ref', ref, ''); track(mem, 'exec_comment', cm, '');
+    var decBox = fieldBox('ผล', dec, true), decErr = el('div', null, 'ferr', { id: 'e56-dec' }); decBox.appendChild(decErr); dec.setAttribute('aria-describedby', 'e56-dec');
+    dec.addEventListener('change', function () { decErr.textContent = ''; dec.removeAttribute('aria-invalid'); });
+    add(f, dlx, add(el('div', null, 'row'), decBox, fieldBox('ผู้พิจารณา', nm, true), fieldBox('วันที่', dt, true)), fieldBox('อ้างอิง', ref), fieldBox('เหตุผล (บังคับเมื่อไม่อนุมัติ)', cm));
     f.appendChild(el('div', 'แนะนำให้สแกนหนังสือที่ลงนามแล้วเก็บไว้กับแฟ้มงานพัสดุ — ถ้าเลือก "เพิ่มเข้าคลัง" ระบบจะเพิ่มรายการรอออกรหัสให้เมื่ออนุมัติ', 'muted'));
     var go = el('button', 'บันทึกผลการพิจารณา', '', { type: 'button' });
     go.addEventListener('click', function () {
+      if (!dec.value) { decErr.textContent = 'กรุณาเลือกผล'; dec.setAttribute('aria-invalid', 'true'); dec.focus(); return; }
       if (!window.confirm('บันทึกผล "' + dec.options[dec.selectedIndex].text + '"? บันทึกแล้วแก้ไม่ได้')) return;
       guard(go, function () {
         return callApi('m5.exec.record', { document_id: doc.id, version: doc.version, decision: dec.value, exec_name: nm.value.trim(), exec_date: dt.value, exec_ref: ref.value.trim(), comment: cm.value.trim() })
-          .then(function (r) { if (!r.ok) { reportFail(r); return; } toast('บันทึกผลแล้ว' + (r.data.pending_added ? ' · เพิ่มรายการรอออกรหัส ' + r.data.pending_added + ' รายการ' : '')); return refresh(); });
+          .then(function (r) {
+            if (!r.ok) { reportFail(r); return; }
+            Object.keys(mem).forEach(function (k) { if (k.indexOf('exec_') === 0) delete mem[k]; });
+            toast('บันทึกผลแล้ว' + (r.data.pending_added ? ' · เพิ่มรายการรอออกรหัส ' + r.data.pending_added + ' รายการ' : '')); return refresh();
+          });
       });
     });
     f.appendChild(add(el('div', null, 'actions'), go));
     return f;
   }
 
-  /* กันจำนวนที่แก้แล้วหายเมื่อกดปุ่มอื่นก่อนบันทึก */
-  function keepGiven(box, md) {
+  /* กันข้อมูลที่แก้แล้วตกหล่น: กดปุ่มเปลี่ยนสถานะด้านบนทั้งที่ยังไม่บันทึกกล่องงานพัสดุ (ปิดงานแล้วบางช่องแก้ไม่ได้) */
+  function keepOfficer(box, doc) {
     box.addEventListener('click', function (e) {
-      var b = e.target.closest && e.target.closest('button'); if (!md.givenDirty || !b || b.classList.contains('given56')) return;
-      e.stopPropagation(); e.preventDefault(); toast('กรุณากด "บันทึกจำนวนและสถานะ" ก่อน', true);
+      var b = e.target.closest && e.target.closest('button'); if (!b || !offDirty(doc)) return;
+      e.stopPropagation(); e.preventDefault(); toast('กรุณากด "บันทึกทั้งหมด" ในกล่องงานพัสดุก่อน', true);
     }, true);
   }
 
   /* ขอซื้อในแผน: จำนวนที่พัสดุยืนยันให้ + สถานะ ในตารางเดียว · ตั้งต้นเท่าที่ขอ แก้เฉพาะรายการที่ปรับ */
-  function givenForm(doc, md, refresh) {
+  function givenForm(c, md, mem) {
     var f = el('div', null, 'sec'), t = el('table', null, 'stack t56 g56'), hr = el('tr'), tb = el('tbody'), sum = el('p', null, 'p-sum56'), rows = [];
     add(f, el('h3', 'จำนวนที่ยืนยันให้และสถานะการจัดซื้อ'), el('p', 'ตั้งต้นเท่าจำนวนที่หน่วยงานขอ แก้เฉพาะรายการที่ปรับลด · 0 = ไม่จัดซื้อให้ · หน่วยงานเห็นตัวเลขนี้ในเอกสาร', 'muted'));
     var heads = ['รายการ', 'ขอ', 'คงเหลือในแผน', 'ยืนยันให้', 'จำนวนเงิน (บาท)', 'สถานะ'];
@@ -699,50 +812,48 @@
       sum.textContent = 'ขอ ' + money(md.data.total_amount) + ' บาท · ยืนยันให้ ' + money(s) + ' บาท';
     }
     md.data.lines.forEach(function (l) {
-      var tr = el('tr'), g = numInput(l.given_qty === null ? l.qty : l.given_qty), s = el('select'), a = el('td', null, 'num');
+      var tr = el('tr'), g = numInput(l.given_qty === null ? l.qty : l.given_qty), s = statusSelect(l), a = el('td', null, 'num');
       g.setAttribute('aria-label', 'ยืนยันให้ ' + l.item_name); s.setAttribute('aria-label', 'สถานะ ' + l.item_name);
-      Object.keys(LINE_STATUS).forEach(function (k) { var o = el('option', LINE_STATUS[k]); o.value = k; s.appendChild(o); }); s.value = l.purchase_status || 'PENDING';
+      var gCh = track(mem, 'given_' + l.line_no, g, g.value), sCh = track(mem, 'status_' + l.line_no, s, s.value);
       add(tr, el('td', l.line_no + '. ' + l.item_name + ' · ' + (l.unit || '')), el('td', qtyText(l.qty), 'num'), el('td', l.remaining_before === null ? '-' : qtyText(l.remaining_before), 'num'), add(el('td'), g), a, add(el('td'), s));
       [].forEach.call(tr.children, function (td, i) { td.setAttribute('data-label', heads[i]); });
-      g.addEventListener('input', recalc); tb.appendChild(tr); rows.push({ l: l, g: g, s: s, a: a });
+      g.addEventListener('input', recalc); tb.appendChild(tr); rows.push({ l: l, g: g, s: s, a: a, gCh: gCh, sCh: sCh });
     });
-    function dirty() { md.givenDirty = true; } tb.addEventListener('input', dirty); tb.addEventListener('change', dirty);
-    add(t, add(el('thead'), hr), tb); add(f, add(el('div', null, 'scroll'), t), sum); recalc();
-    var sv = el('button', 'บันทึกจำนวนและสถานะ', 'secondary given56', { type: 'button' });
-    sv.addEventListener('click', function () {
-      guard(sv, function () {
-        var gm = {}, sm = {}, bad = null;
-        rows.forEach(function (r) { var v = num(r.g.value); if (v === null || isNaN(v) || v < 0 || v > r.l.qty) bad = bad || r; gm[r.l.line_no] = v; sm[r.l.line_no] = r.s.value; });
-        if (bad) { toast('รายการที่ ' + bad.l.line_no + ' ต้องระบุ 0 ถึง ' + qtyText(bad.l.qty), true); bad.g.focus(); return Promise.resolve(); }
-        return callApi('m6.officer.save', { document_id: doc.id, version: md.data.version, line_given: gm, line_status: sm })
-          .then(function (r) { if (!r.ok) { reportFail(r); return; } md.givenDirty = false; toast('บันทึกแล้ว'); return refresh(); });
-      });
-    });
-    f.appendChild(add(el('div', null, 'actions'), sv));
-    return f;
+    add(t, add(el('thead'), hr), tb); add(f, add(el('div', null, 'scroll'), t), sum); recalc(); c.appendChild(f);
+    /* แก้จำนวนแม้รายการเดียว = ยืนยันจำนวนทั้งตาราง (ยอดยืนยันให้จึงครบทุกรายการ) */
+    function given(p) { p.line_given = {}; rows.forEach(function (r) { p.line_given[r.l.line_no] = num(r.g.value); }); }
+    return { name: 'จำนวนที่ยืนยันให้และสถานะ', owns: /^line_/, collect: function (p) {
+      var bad = null, st = {};
+      rows.forEach(function (r) { var v = num(r.g.value); if (v === null || isNaN(v) || v < 0 || v > r.l.qty) bad = bad || r; if (r.sCh()) st[r.l.line_no] = r.s.value; });
+      if (bad) return { bad: 'รายการที่ ' + bad.l.line_no + ' ต้องระบุ 0 ถึง ' + qtyText(bad.l.qty), node: bad.g };
+      if (Object.keys(st).length) p.line_status = st;
+      if (rows.some(function (r) { return r.gCh(); })) given(p);
+      return !!(p.line_status || p.line_given);
+    }, confirm: function (p) {   // กดบันทึกโดยไม่แก้อะไร ขณะยังไม่เคยยืนยัน = ยืนยันตามจำนวนที่ขอ
+      if (!rows.some(function (r) { return r.l.given_qty === null; })) return false;
+      given(p); return true;
+    } };
   }
 
-  function lineStatusForm(doc, md, refresh) {
-    var f = el('div', null, 'sec'), sels = {}; f.appendChild(el('h3', 'สถานะการจัดซื้อรายรายการ'));
+  function statusSelect(l) {
+    var s = el('select'); Object.keys(LINE_STATUS).forEach(function (k) { var o = el('option', LINE_STATUS[k]); o.value = k; s.appendChild(o); }); s.value = l.purchase_status || 'PENDING'; return s;
+  }
+  function lineStatusForm(c, md, mem) {
+    var f = el('div', null, 'sec'), rows = []; f.appendChild(el('h3', 'สถานะการจัดซื้อรายรายการ'));
     md.data.lines.forEach(function (l) {
-      var s = el('select'); Object.keys(LINE_STATUS).forEach(function (k) { var o = el('option', LINE_STATUS[k]); o.value = k; s.appendChild(o); }); s.value = l.purchase_status || 'PENDING';
-      sels[l.line_no] = s; f.appendChild(fieldBox(l.line_no + '. ' + l.item_name, s));
+      var s = statusSelect(l); rows.push({ no: l.line_no, s: s, ch: track(mem, 'status_' + l.line_no, s, s.value) });
+      f.appendChild(fieldBox(l.line_no + '. ' + l.item_name, s));
     });
-    var sv = el('button', 'บันทึกสถานะ', 'secondary', { type: 'button' });
-    sv.addEventListener('click', function () {
-      guard(sv, function () {
-        var m = {}; Object.keys(sels).forEach(function (k) { m[k] = sels[k].value; });
-        return callApi('m5.officer.save', { document_id: doc.id, version: md.data.version, line_status: m })
-          .then(function (r) { if (!r.ok) { reportFail(r); return; } toast('บันทึกสถานะแล้ว'); return refresh(); });
-      });
-    });
-    f.appendChild(add(el('div', null, 'actions'), sv));
-    return f;
+    c.appendChild(f);
+    return { name: 'สถานะการจัดซื้อ', owns: /^line_/, collect: function (p) {
+      var m = {}; rows.forEach(function (r) { if (r.ch()) m[r.no] = r.s.value; });
+      if (Object.keys(m).length) p.line_status = m; return !!p.line_status;
+    } };
   }
 
   var detailHook = {
     head: function (acts, d, md) {
-      keepGiven(acts, md);
+      keepOfficer(acts, d);
       if (md.can_edit) acts.appendChild(el('a', 'แก้ไข', 'btn secondary', { href: '#/' + (d.module === 'M6' ? 'plan' : 'oop') + '/' + encodeURIComponent(d.id) }));
       if (d.doc_no && d.status !== 'CANCELLED') acts.appendChild(el('a', d.module === 'M5' ? 'พิมพ์ / PDF / Word' : 'พิมพ์ / PDF', 'btn secondary', { href: '#/purprint/' + encodeURIComponent(d.id) }));
     },
@@ -1186,7 +1297,7 @@
             '.memo56 .m-sub2{padding-left:3cm;margin:0}' +
             '.memo56 .m-recv{width:max-content;max-width:100%;box-sizing:border-box;margin:0 0 0 auto;border:.5pt solid #000;padding:0 6px;font-size:11pt;line-height:1.4;display:flex;flex-wrap:wrap;gap:0 6px}.memo56 .m-recv span{white-space:nowrap}.memo56 .msig .m-sign{display:flex;align-items:flex-end;justify-content:center;margin-top:0}' +
             '.memo56 .m-torow{display:flex;flex-wrap:wrap;align-items:center;gap:0 10px}.memo56.plan56 .m-pair16{grid-template-columns:auto minmax(0,max-content)}.plan56 .p-foot{page-break-inside:avoid;break-inside:avoid}.paper56.plan56 table.ptable th:nth-child(3){width:36%}@media (max-width:640px){.memo56.plan56 .m-pair16{grid-template-columns:minmax(0,1fr)}}' +
-            '.g2-56{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0}.gcol56{border:1px solid var(--line,#ddd);border-radius:8px;padding:8px 10px;font-size:14px;display:flex;flex-direction:column;gap:3px}.gcol56.on{border-color:#3a78b8;background:#eef6fd}' +
+            '.g2-56{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:8px 0}.gcol56{border:1px solid var(--line,#ddd);border-radius:8px;padding:8px 10px;font-size:14px;display:flex;flex-direction:column;gap:3px}.gcol56.on{border-color:#3a78b8;background:#eef6fd}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .gcol56.on{background:var(--brand-soft)}}' +
             '@media (max-width:640px){.g2-56{grid-template-columns:1fr}}' +
             '.paper56{width:210mm;max-width:100%;box-sizing:border-box;padding:15mm 15mm 15mm 25mm}.memo56 .m-title{font-size:29pt!important}.memo56 .m-line b{font-size:20pt!important}' +
             '@media print{.paper56{width:auto;padding:0}}@media (max-width:640px){.paper56{padding:16px}}' +
