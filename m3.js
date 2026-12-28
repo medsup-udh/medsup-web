@@ -69,6 +69,34 @@
     view.appendChild(card);
   }
 
+  /**
+   * ร่างของกล่องงานพัสดุ: เพิ่มบันทึก/แนบไฟล์/ซ่อนไฟล์ แล้วหน้าโหลดใหม่ ข้อความที่พิมพ์ค้างต้องอยู่ครบ
+   * ใช้ตัวเก็บร่างกลาง (X.app.draftKeeper) · o: d, card, version(), read(), apply(values)
+   */
+  var officerDraft = null;
+  function keepOfficerText(o) {
+    if (officerDraft) { officerDraft.flush(); officerDraft.stop(); }   // กล่องเดิมก่อนโหลดใหม่: เก็บตัวอักษรท้ายสุดก่อน
+    var key = 'm1form:' + X.me().user_id + ':officer:' + o.d.id, base = o.read(), saved = X.app.draftGet(key);
+    var k = officerDraft = X.app.draftKeeper({ key: function () { return key; }, version: o.version, read: o.read });
+    if (saved && saved.values && JSON.stringify(saved.values) !== JSON.stringify(base)) {
+      var same = saved.version === o.version(), note = el('div', null, 'notice', { role: 'status' });
+      var btn = el('button', same ? 'ล้าง' : 'ใช้ข้อความที่พิมพ์ค้าง', 'secondary small', { type: 'button' });
+      btn.addEventListener('click', function () {
+        if (same) { k.drop(); o.apply(base); } else { o.apply(saved.values); k.touch(); }
+        note.remove();
+      });
+      add(note, document.createTextNode(same ? 'กู้ข้อความที่พิมพ์ค้างไว้แล้ว ยังไม่ได้บันทึก ' : 'มีการบันทึกใหม่ระหว่างที่พิมพ์ จึงแสดงข้อมูลล่าสุด '), btn);
+      if (same) o.apply(saved.values);
+      o.card.insertBefore(note, o.card.children[1] || null);
+    }
+    o.card.addEventListener('input', k.touch); o.card.addEventListener('change', k.touch);
+    return {
+      touch: k.touch,
+      /* บันทึกแล้ว: ลบร่าง · พิมพ์เพิ่มระหว่างรอบันทึก = เก็บส่วนนั้นเป็นร่างต่อ */
+      saved: function (sent) { k.drop(); if (JSON.stringify(o.read()) !== JSON.stringify(sent)) k.touch(); }
+    };
+  }
+
   /** พัสดุ: บันทึกการประสาน · สาเหตุ · แนวทาง · ขั้นตอน · ผล · คำแนะนำ · เอกสารยืนยัน · ปิดงาน */
   function m1Officer(d, md, refresh) {
     var o = md.officer, c = md.closure || {}, card = el('div', null, 'card doc-part officer');
@@ -81,13 +109,18 @@
       o.followups.forEach(function (f) { add(ul, add(el('li'), el('div', f.note, 'pre'), el('div', (f.by_name || '-') + ' · ' + X.fmtDate(f.acted_at), 'muted'))); });
       card.appendChild(ul);
     } else if (!o.can_followup) card.appendChild(el('div', '-', 'muted'));
+    var note = null, draft = null;
     if (o.can_followup) {
-      var note = el('textarea', null, '', { maxlength: '2000', rows: '2', 'aria-label': 'บันทึกการประสาน', placeholder: 'เช่น โทรสอบถามผู้ขาย นัดเข้าตรวจสอบ' });
+      note = el('textarea', null, '', { maxlength: '2000', rows: '2', 'aria-label': 'บันทึกการประสาน', placeholder: 'เช่น โทรสอบถามผู้ขาย นัดเข้าตรวจสอบ' });
       var addBtn = el('button', 'เพิ่มบันทึก', 'secondary small', { type: 'button' });
       addBtn.addEventListener('click', function () {
         var text = note.value.trim(); if (!text) { note.focus(); return; }
         guard(addBtn, function () {
-          return callApi('m1.followup.add', { document_id: d.id, note: text }).then(function (r) { if (!r.ok) { reportFail(r); return; } toast('เพิ่มบันทึกแล้ว'); return refresh(); });
+          return callApi('m1.followup.add', { document_id: d.id, note: text }).then(function (r) { 
+            if (!r.ok) { reportFail(r); return; }
+            if (note.value.trim() === text) note.value = '';
+            draft.touch(); toast('เพิ่มบันทึกแล้ว'); return refresh();
+          });
         });
       });
       add(card, note, add(el('div', null, 'actions'), addBtn));
@@ -97,6 +130,7 @@
     if (!o.can_review) {
       var has = c.cause || c.result || (c.steps && c.steps.length);
       card.appendChild(has ? closureView(c, null) : el('div', '-', 'muted'));
+      if (note) draft = keepOfficerText({ d: d, card: card, version: function () { return ''; }, read: function () { return { note: note.value }; }, apply: function (v) { note.value = v.note || ''; } });
       return card;
     }
     var cause = el('textarea', null, '', { maxlength: '3000', rows: '3', placeholder: 'เช่น พบสารละลายขุ่นใน Syringe จากการเก็บผิดอุณหภูมิระหว่างขนส่ง' });
@@ -118,18 +152,24 @@
     var saveBtn = el('button', 'บันทึก', 'secondary', { type: 'button' }), closeBtn = el('button', 'บันทึกและปิดงาน', '', { type: 'button' });
     add(card, add(el('div', null, 'actions'), closeBtn, saveBtn));
     var repVer = o.version, resVer = c.version || 0;
+    function snapshot() { return { note: note ? note.value : '', cause: cause.value, type: type.value, other: other.value, steps: steps.value, result: result.value, advice: advice.value }; }
+    draft = keepOfficerText({ d: d, card: card, version: function () { return repVer + '/' + resVer; }, read: snapshot, apply: function (v) {
+      if (note) note.value = v.note || '';
+      cause.value = v.cause || ''; type.value = v.type || ''; other.value = v.other || ''; steps.value = v.steps || ''; result.value = v.result || ''; advice.value = v.advice || ''; syncOther();
+    } });
     function stepLines() { return steps.value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean); }
     function saveAll() {
+      var sent = snapshot(); sent.note = '';   // บันทึกการประสานที่ยังไม่กดเพิ่ม ต้องอยู่ต่อ
       var p1 = (cause.value.trim() !== (o.review_result || '') || result.value.trim() !== (o.reply_to_unit || ''))
         ? callApi('m1.review.save', { document_id: d.id, version: repVer, review_result: cause.value, reply_to_unit: result.value }).then(function (r) {
-            if (r.ok) { repVer = r.data.version; o.review_result = cause.value.trim(); o.reply_to_unit = result.value.trim(); } return r; })
+            if (r.ok) { repVer = r.data.version; o.review_result = cause.value.trim(); o.reply_to_unit = result.value.trim(); draft.touch(); } return r; })
         : Promise.resolve({ ok: true });
       return p1.then(function (r) {
         if (!r.ok) return r;
         var p = { document_id: d.id, version: resVer, steps_text: stepLines().join('\n'), advice: advice.value };
         if (type.value) p.action_type = type.value;
         if (type.value === 'อื่นๆ') p.action_other = other.value;
-        return callApi('m1x.resolution.save', p).then(function (x) { if (x.ok) resVer = x.data.version; return x; });
+        return callApi('m1x.resolution.save', p).then(function (x) { if (x.ok) { resVer = x.data.version; draft.saved(sent); } return x; });
       });
     }
     saveBtn.addEventListener('click', function () {
