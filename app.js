@@ -701,15 +701,24 @@
   /**
    * รูปถ่ายจากมือถือ (3–8 MB) ย่อเหลือด้านยาว 2000 px JPEG ก่อนส่ง — เล็กลงราว 5–10 เท่า ยังอ่านฉลาก/Lot ได้
    * ลดพื้นที่ Drive (เต็มแล้วแนบไม่ได้ทั้งระบบ) และส่งเร็วขึ้นบนเน็ตหอผู้ป่วย · ย่อไม่ได้/ไม่เล็กลง → ส่งไฟล์เดิม
-   * คืน { name, b64 }
+   * คืน { name, b64, blob } · ย่อทีละรูป (มือถือหน่วยความจำน้อย) และเรียกซ้ำด้วยไฟล์เดิมได้ผลเดิม จึงเริ่มย่อได้ตั้งแต่ตอนเลือกรูป
    */
+  var prepared = window.WeakMap ? new WeakMap() : null, prepChain = Promise.resolve();
   function prepareUpload(file) {
+    var p = prepared && prepared.get(file);
+    if (p) return p;
+    p = prepChain.then(function () { return shrinkFile(file); });
+    prepChain = p.catch(function () { if (prepared) prepared.delete(file); });
+    if (prepared) prepared.set(file, p);
+    return p;
+  }
+  function shrinkFile(file) {
     if (!isPhoto(file.name) || file.size <= PHOTO.SHRINK_ABOVE || !window.URL || !document.createElement('canvas').toBlob) {
-      return readBase64(file).then(function (b64) { return { name: file.name, b64: b64 }; });
+      return readBase64(file).then(function (b64) { return { name: file.name, b64: b64, blob: file }; });
     }
     return new Promise(function (resolve) {
       var url = URL.createObjectURL(file), img = new Image();
-      function original() { URL.revokeObjectURL(url); readBase64(file).then(function (b64) { resolve({ name: file.name, b64: b64 }); }, function () { resolve(null); }); }
+      function original() { URL.revokeObjectURL(url); readBase64(file).then(function (b64) { resolve({ name: file.name, b64: b64, blob: file }); }, function () { resolve(null); }); }
       img.onerror = original;
       img.onload = function () {
         var k = Math.min(1, PHOTO.MAX_EDGE / Math.max(img.naturalWidth, img.naturalHeight));
@@ -719,12 +728,34 @@
           if (!blob || blob.size >= file.size) return original();
           URL.revokeObjectURL(url);
           var name = file.name.replace(/\.(jpe?g|png)$/i, '.jpg');
-          readBase64(blob).then(function (b64) { resolve({ name: name, b64: b64 }); }, original);
+          readBase64(blob).then(function (b64) { resolve({ name: name, b64: b64, blob: blob }); }, original);
         }, 'image/jpeg', PHOTO.QUALITY);
       };
       img.src = url;
     }).then(function (r) { if (!r) throw new Error('อ่านไฟล์ไม่สำเร็จ'); return r; });
   }
+
+  /** ส่งไฟล์แนบ 1 ไฟล์ · รูปที่เพิ่งแนบจำไว้ในแท็บ ผู้แนบเห็นรูปทันทีโดยไม่ต้องดาวน์โหลดกลับ */
+  function sendUpload(docId, file) {
+    return prepareUpload(file).then(function (f) {
+      return callApi('attachments.upload', { document_id: docId, filename: f.name, data_base64: f.b64 }, { timeout: 180000 }).then(function (r) {
+        if (r.ok && isPhoto(f.name) && r.data.attachment) {
+          var key = photoKey(r.data.attachment);
+          if (!photoCache[key]) photoCache[key] = Promise.resolve(URL.createObjectURL(f.blob));
+        }
+        if (r.ok && prepared) prepared.delete(file);
+        return r;
+      });
+    });
+  }
+  /** ทำงานทีละไม่เกิน n รายการ ตามลำดับ · fn ต้องจัดการข้อผิดพลาดเอง */
+  function pool(list, n, fn) {
+    var next = 0;
+    function run() { if (next >= list.length) return Promise.resolve(); var i = next++; return Promise.resolve(fn(list[i], i)).then(run); }
+    var w = []; for (var k = 0; k < Math.min(n, list.length); k++) w.push(run());
+    return Promise.all(w);
+  }
+  var UPLOAD_AT_ONCE = 2, VIEW_AT_ONCE = 3;   // Apps Script จำกัดจำนวนคำสั่งพร้อมกันรวมทั้งระบบ จึงไม่ส่งทุกไฟล์พร้อมกัน
 
   /** ไฟล์หลักฐานถูกเปิดดูได้หลายคน — ข้อมูลผู้ป่วยในรูป (ชื่อ, HN, สติกเกอร์ป้ายข้อมือ) ต้องไม่อยู่ในไฟล์ (PDPA) */
   function privacyNote() { return el('div', 'ถ่ายเฉพาะตัววัสดุ/ฉลาก/Lot — ห้ามมีชื่อ, HN หรือหน้าผู้ป่วยในภาพ', 'note-warn'); }
@@ -740,9 +771,7 @@
       if (tooBig(file)) { status.textContent = 'ไฟล์ใหญ่เกินกำหนด'; status.className = 'fail'; return Promise.resolve(); }
       if (file.size === 0) { status.textContent = 'ไฟล์ว่าง'; status.className = 'fail'; return Promise.resolve(); }
       status.textContent = 'กำลังอัปโหลด...'; status.className = 'muted'; retryBtn.classList.add('hidden');
-      return prepareUpload(file).then(function (f) {
-        return callApi('attachments.upload', { document_id: docId, filename: f.name, data_base64: f.b64 }, { timeout: 180000 });
-      }).then(function (r) {
+      return sendUpload(docId, file).then(function (r) {
         if (!r.ok) {
           var why = r.fields ? Object.keys(r.fields).map(function (k) { return fieldText(r.fields[k]); }).join(', ') : '';
           status.textContent = 'ไม่สำเร็จ: ' + r.message + (why ? ' (' + why + ')' : '') + (r.ref ? ' [' + r.ref + ']' : ''); status.className = 'fail';
@@ -756,15 +785,15 @@
     input.addEventListener('change', function () {
       var files = [].slice.call(input.files); input.value = ''; if (!files.length) return;
       input.disabled = true;
-      /* ทีละไฟล์ตามลำดับ (เซิร์ฟเวอร์เขียนทีละคำสั่ง ส่งพร้อมกันหลายไฟล์ใหญ่เสี่ยงหมดเวลา) */
-      var chain = Promise.resolve();
+      var jobs = [];
       files.forEach(function (file) {
         var row = el('div'), name = el('span', file.name + ' (' + fmtBytes(file.size) + ') '), status = el('b'), retry = el('button', 'ลองใหม่', 'secondary small hidden', { type: 'button' });
         retry.style.marginLeft = '8px'; add(row, name, status, retry); list.appendChild(row);
         retry.addEventListener('click', function () { guard(retry, function () { return uploadOne(file, status, retry).then(function () { if (anyOk && retryable === 0) refresh(); }); }); });
-        chain = chain.then(function () { return uploadOne(file, status, retry); });
+        status.textContent = 'รออัปโหลด'; status.className = 'muted';
+        jobs.push(function () { return uploadOne(file, status, retry); });
       });
-      chain.then(function () {
+      pool(jobs, UPLOAD_AT_ONCE, function (job) { return job(); }).then(function () {
         input.disabled = false;
         /* ถ้ายังมีไฟล์ที่ลองใหม่ได้ ไม่โหลดหน้าใหม่ (จะทำให้ปุ่ม "ลองใหม่" หายไป) — โหลดหลังลองใหม่ครบ */
         if (anyOk && retryable === 0) { toast('อัปโหลดเสร็จ'); refresh(); }
@@ -776,11 +805,12 @@
 
   /**
    * รูปหลักฐานของเมนูแจ้งปัญหา: เปิดเรื่องแล้วเห็นรูปทันที ไม่ต้องดาวน์โหลดทีละไฟล์
-   * โหลดทีละรูปผ่าน attachments.download (สิทธิ์และ Audit เดิม) และจำไว้ในแท็บ เปิดซ้ำ/พิมพ์ต่อไม่โหลดใหม่
+   * โหลดพร้อมกันไม่เกิน 3 รูปผ่าน attachments.download (สิทธิ์และ Audit เดิม) และจำไว้ในแท็บ เปิดซ้ำ/พิมพ์ต่อไม่โหลดใหม่
    */
   var photoCache = {};
+  function photoKey(a) { return (me ? me.user_id : '') + ':' + a.id; }
   function loadPhoto(a) {
-    var key = (me ? me.user_id : '') + ':' + a.id;
+    var key = photoKey(a);
     if (!photoCache[key]) {
       photoCache[key] = callApi('attachments.download', { attachment_id: a.id }, { timeout: 180000 }).then(function (r) {
         if (!r.ok) throw new Error('download');
@@ -794,11 +824,11 @@
   }
   /** คืน { node, ready } · ready สำเร็จเมื่อทุกรูปแสดงแล้ว ค่าที่ได้ = จำนวนรูปที่เปิดไม่ได้ */
   function photoGrid(list) {
-    var grid = el('div', null, 'photos'), failed = 0, chain = Promise.resolve();
-    list.forEach(function (a, i) {
+    var grid = el('div', null, 'photos'), failed = 0;
+    var jobs = list.map(function (a, i) {
       var fig = el('figure'), note = el('div', 'กำลังเปิดรูป…', 'muted'), cap = 'รูปที่ ' + (i + 1) + ' ' + a.original_filename;
       add(fig, note, el('figcaption', cap)); grid.appendChild(fig);
-      chain = chain.then(function () {
+      return function () {
         if (!grid.isConnected) return;   // ออกจากหน้านี้แล้ว ไม่โหลดรูปที่เหลือ
         return loadPhoto(a).then(function (url) {
           return new Promise(function (resolve, reject) {
@@ -810,9 +840,10 @@
             img.onerror = reject; img.src = url;
           });
         }).catch(function () { failed++; note.textContent = 'เปิดรูปไม่สำเร็จ กรุณาเปิดหน้านี้ใหม่'; });
-      });
+      };
     });
-    return { node: grid, ready: chain.then(function () { return failed; }) };
+    // เริ่มหลังผู้เรียกวางตารางรูปลงหน้าแล้ว (ตรวจ isConnected)
+    return { node: grid, ready: Promise.resolve().then(function () { return pool(jobs, VIEW_AT_ONCE, function (job) { return job(); }); }).then(function () { return failed; }) };
   }
 
   function downloadAttachment(a) {
@@ -971,7 +1002,7 @@
         if (ALLOWED_EXT.indexOf(ext) < 0) { toast(f.name + ': ชนิดไฟล์ไม่รองรับ', true); return; }
         if (tooBig(f)) { toast(f.name + ': ไฟล์ใหญ่เกินกำหนด', true); return; }
         if (f.size === 0) { toast(f.name + ': ไฟล์ว่าง', true); return; }
-        st.files.push(f);
+        st.files.push(f); prepareUpload(f).catch(function () { /* แจ้งตอนส่ง */ });
       });
       fileIn.value = ''; showFiles();
     });
@@ -1080,19 +1111,15 @@
       });
     }
     function uploadPending() {
-      var failed = [], chain = Promise.resolve();
-      st.files.slice().forEach(function (f) {
-        chain = chain.then(function () {
-          fileList.textContent = 'กำลังแนบ ' + f.name + ' ...';
-          return prepareUpload(f).then(function (x) {
-            return callApi('attachments.upload', { document_id: st.docId, filename: x.name, data_base64: x.b64 }, { timeout: 180000 });
-          }).then(function (r) {
-            if (r.ok) st.files.splice(st.files.indexOf(f), 1);
-            else failed.push(f.name + (r.fields ? ' (' + describeFields(r.fields) + ')' : ''));
-          }, function () { failed.push(f.name); });
-        });
-      });
-      return chain.then(function () { showFiles(); return failed; });
+      var failed = [], list = st.files.slice(), done = 0;
+      function progress() { fileList.textContent = 'กำลังแนบไฟล์ เสร็จ ' + done + ' จาก ' + list.length + ' กรุณาอย่าปิดหน้านี้'; }
+      if (list.length) progress();
+      return pool(list, UPLOAD_AT_ONCE, function (f) {
+        return sendUpload(st.docId, f).then(function (r) {
+          if (r.ok) st.files.splice(st.files.indexOf(f), 1);
+          else failed.push(f.name + (r.fields ? ' (' + describeFields(r.fields) + ')' : ''));
+        }, function () { failed.push(f.name); }).then(function () { done++; progress(); });
+      }).then(function () { showFiles(); return failed; });
     }
     function busy(btn, fn) {
       if (st.busy) return;
